@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Junior Volley Sassari — Live</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 16px;
+      padding-bottom: 40px;
+    }
+    header {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    h1 { font-size: 1.25rem; margin-bottom: 4px; }
+    .sub { font-size: 0.85rem; color: #94a3b8; }
+    .meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-top: 12px;
+      font-size: 0.78rem;
+      color: #cbd5e1;
+      flex-wrap: wrap;
+    }
+    .filters {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 14px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+    button.filter-btn {
+      background: #1e293b;
+      color: #e2e8f0;
+      border: 1px solid #334155;
+      border-radius: 999px;
+      padding: 8px 14px;
+      font-size: 0.85rem;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    button.filter-btn.active {
+      background: #2563eb;
+      border-color: #3b82f6;
+      color: #fff;
+      font-weight: 600;
+    }
+    .card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 10px;
+    }
+    .card.junior {
+      border-left: 4px solid #38bdf8;
+      background: #172554;
+    }
+    .girone-tag {
+      font-size: 0.75rem;
+      color: #93c5fd;
+      margin-bottom: 6px;
+      font-weight: 600;
+    }
+    .match-text {
+      font-size: 0.95rem;
+      line-height: 1.4;
+      color: #f8fafc;
+      word-break: break-word;
+    }
+    .badges {
+      margin-top: 8px;
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .badge {
+      font-size: 0.7rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+    .badge-junior { background: #0284c7; color: #fff; }
+    .badge-live { background: #dc2626; color: #fff; }
+    .empty {
+      text-align: center;
+      color: #94a3b8;
+      background: #1e293b;
+      border: 1px dashed #334155;
+      border-radius: 12px;
+      padding: 24px 16px;
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Junior Volley Sassari</h1>
+    <div class="sub">Cod. 19.094.0168 • Serie D (64141) &amp; 2ª Div. (64617)</div>
+    <div class="meta">
+      <span id="stato">Caricamento...</span>
+      <span id="aggiornamento">--</span>
+    </div>
+  </header>
+
+  <div class="filters">
+    <button class="filter-btn active" data-filter="junior">Solo Junior Volley</button>
+    <button class="filter-btn" data-filter="all">Tutte le gare</button>
+    <button class="filter-btn" data-filter="64141">Serie D (64141)</button>
+    <button class="filter-btn" data-filter="64617">2ª Div. (64617)</button>
+  </div>
+
+  <main id="lista"></main>
+
+  <script>
+    let filtroAttuale = "junior";
+    let datiCache = { gare: [], ultimo_aggiornamento: null, stato: "" };
+
+    document.querySelectorAll(".filter-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".filter-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        filtroAttuale = btn.dataset.filter;
+        render();
+      });
+    });
+
+    function render() {
+      const lista = document.getElementById("lista");
+      document.getElementById("stato").textContent = "Stato: " + (datiCache.stato || "N/D");
+      document.getElementById("aggiornamento").textContent =
+        datiCache.ultimo_aggiornamento ? "Agg.: " + datiCache.ultimo_aggiornamento : "In attesa...";
+
+      const gare = Array.isArray(datiCache.gare) ? datiCache.gare : [];
+      const filtrate = gare.filter(g => {
+        if (filtroAttuale === "junior") return Boolean(g.is_junior);
+        if (filtroAttuale === "64141") return String(g.girone_id) === "64141";
+        if (filtroAttuale === "64617") return String(g.girone_id) === "64617";
+        return true;
+      });
+
+      if (!filtrate.length) {
+        lista.innerHTML = `<div class="empty">Nessuna gara trovata per questo filtro al momento. Il server aggiorna i dati ogni 60 secondi.</div>`;
+        return;
+      }
+
+      lista.innerHTML = filtrate.map(g => `
+        <article class="card ${g.is_junior ? "junior" : ""}">
+          <div class="girone-tag">${g.campionato || g.girone_id}</div>
+          <div class="match-text">${g.raw_text || ""}</div>
+          <div class="badges">
+            ${g.is_junior ? `<span class="badge badge-junior">JUNIOR VOLLEY</span>` : ""}
+            ${g.is_live ? `<span class="badge badge-live">LIVE</span>` : ""}
+          </div>
+        </article>
+      `).join("");
+    }
+
+    async function aggiornaDati() {
+      try {
+        const res = await fetch("/api/risultati", { cache: "no-store" });
+        if (res.ok) {
+          datiCache = await res.json();
+          render();
+        }
+      } catch (e) {
+        document.getElementById("stato").textContent = "Stato: avvio o riconnessione...";
+      }
+    }
+
+    render();
+    aggiornaDati();
+    setInterval(aggiornaDati, 20000);
+  </script>
+</body>
+</html>
