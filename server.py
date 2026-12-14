@@ -1,4 +1,5 @@
 import os
+import re
 import time
 import threading
 from datetime import datetime
@@ -26,6 +27,41 @@ cache_dati = {
     "stato": "Sincronizzazione in corso..."
 }
 
+PAROLE_ESCLUSE = [
+    "COMITATO REGIONALE",
+    "COMITATO TERRITORIALE",
+    "VIA ",
+    "TEL.",
+    "@FEDERVOLLEY.IT",
+    "INDIETRO | CALENDARIO",
+    "CALENDARIO | CLASSIFICA",
+    "GARE DI OGGI",
+    "CORSI ALLENATORI",
+    "LOGIN",
+    "SERVIZIO DATI NON È RAGGIUNGIBILE",
+    "VERIFICARE CORS",
+    "LOCANDINA GARA",
+    "ESCOREVOLLEY"
+]
+
+
+def sembra_una_gara(testo: str) -> bool:
+    upper = testo.upper()
+
+    if any(p in upper for p in PAROLE_ESCLUSE):
+        return False
+
+    # Evita righe che sono solo il nome di una squadra senza dettagli/risultato/orario/parziali
+    if upper.strip() == "ASD JUNIOR VOLLEY":
+        return False
+
+    # Accetta testi che contengono parziali, set, un punteggio (es. 0-3 o 3–0) o separatori di gara con almeno due parti
+    ha_parziali = "PARZIALI" in upper or bool(re.search(r"\bSET\s*[1-5]\b", upper))
+    ha_punteggio = bool(re.search(r"\b\d\s*[-–]\s*\d\b", upper))
+    ha_piu_campi = testo.count(" | ") >= 2 and len(testo) >= 25
+
+    return ha_parziali or ha_punteggio or ha_piu_campi
+
 
 def estrai_dati_fipav():
     global cache_dati
@@ -40,11 +76,10 @@ def estrai_dati_fipav():
                 )
                 page = context.new_page()
 
-                # PUNTO 2: Ascolto delle risposte di rete (API / errori)
                 def log_risposta(response):
                     url = response.url
                     status = response.status
-                    if status >= 400 or "api" in url.lower() or "gironi" in url.lower() or "gare" in url.lower():
+                    if status >= 400:
                         print(f"[NET {status}] {url}", flush=True)
 
                 page.on("response", log_risposta)
@@ -62,14 +97,17 @@ def estrai_dati_fipav():
                                 .filter(txt => txt.length > 15 && txt.length < 400);
                         }""")
 
-                        print(f"[DEBUG] Girone {girone['id']} -> righe trovate: {len(righe)}", flush=True)
-
                         viste = set()
+                        conteggio_girone = 0
+
                         for riga in righe:
                             testo_pulito = " | ".join([line.strip() for line in riga.split('\n') if line.strip()])
                             if not testo_pulito or testo_pulito in viste:
                                 continue
                             viste.add(testo_pulito)
+
+                            if not sembra_una_gara(testo_pulito):
+                                continue
 
                             is_junior = "JUNIOR" in testo_pulito.upper()
                             is_live = any(k in testo_pulito.upper() for k in ["IN CORSO", "LIVE", "SET 1", "SET 2", "SET 3", "SET 4", "SET 5"])
@@ -82,12 +120,16 @@ def estrai_dati_fipav():
                                 "is_junior": is_junior,
                                 "is_live": is_live
                             })
+                            conteggio_girone += 1
+
+                        print(f"[DEBUG] Girone {girone['id']} -> gare valide: {conteggio_girone}", flush=True)
+
                     except Exception as e_girone:
                         print(f"[ERRORE] Girone {girone['id']}: {e_girone}", flush=True)
 
                 browser.close()
 
-            print(f"[DEBUG] Totale gare raccolte: {len(nuove_gare)}", flush=True)
+            print(f"[DEBUG] Totale gare valide raccolte: {len(nuove_gare)}", flush=True)
 
             cache_dati = {
                 "ultimo_aggiornamento": datetime.now().strftime("%d/%m/%Y %H:%M:%S"),
