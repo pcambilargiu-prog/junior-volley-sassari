@@ -26,7 +26,7 @@ GIRONI = [
 cache_dati = {
     "ultimo_aggiornamento": None,
     "gare": [],
-    "stato": "Sincronizzazione in corso..."
+    "stato": "In attesa di avvio..."
 }
 
 PAROLE_ESCLUSE = [
@@ -76,8 +76,7 @@ def estrai_timestamp(testo: str) -> float:
         if anno < 100:
             anno += 2000
     else:
-        oggi = datetime.now()
-        anno = oggi.year
+        anno = datetime.now().year
 
     match_ora = re.search(r"\b(\d{1,2})[:.](\d{2})\b", testo)
     ora = int(match_ora.group(1)) if match_ora else 0
@@ -136,7 +135,7 @@ def analizza_gara(testo: str) -> dict:
 
 def estrai_dati_fipav():
     global cache_dati
-    print("[SCRAPER] Loop di estrazione avviato.", flush=True)
+    cache_dati["stato"] = "Sincronizzazione in corso..."
     while True:
         nuove_gare = []
         try:
@@ -150,8 +149,87 @@ def estrai_dati_fipav():
 
                 for girone in GIRONI:
                     try:
-                        print(f"[SCRAPER] Visito girone {girone['id']}...", flush=True)
                         page.goto(girone["url"], wait_until="domcontentloaded", timeout=35000)
                         page.wait_for_timeout(5000)
 
-                        righe =
+                        righe = page.evaluate("""() => {
+                            const elementi = Array.from(document.querySelectorAll('tr, .match-row, .gara-item, mat-row, .card, div, li'));
+                            return elementi
+                                .map(el => el.innerText ? el.innerText.trim() : '')
+                                .filter(txt => txt.length > 15 && txt.length < 400);
+                        }""")
+
+                        viste = set()
+                        for riga in righe:
+                            testo_pulito = " | ".join([line.strip() for line in riga.split('\n') if line.strip()])
+                            if not testo_pulito or testo_pulito in viste:
+                                continue
+                            viste.add(testo_pulito)
+
+                            if not sembra_una_gara(testo_pulito):
+                                continue
+
+                            info = analizza_gara(testo_pulito)
+                            is_junior = "JUNIOR" in testo_pulito.upper()
+                            is_live = any(k in testo_pulito.upper() for k in ["IN CORSO", "LIVE", "SET 1", "SET 2", "SET 3", "SET 4", "SET 5"])
+
+                            nuove_gare.append({
+                                "girone_id": girone["id"],
+                                "campionato": girone["nome"],
+                                "campionato_short": girone["short"],
+                                "url_girone": girone["url"],
+                                "raw_text": testo_pulito,
+                                "is_junior": is_junior,
+                                "is_live": is_live,
+                                **info
+                            })
+
+                    except Exception as e_girone:
+                        print(f"[ERRORE] Girone {girone['id']}: {e_girone}", flush=True)
+
+                browser.close()
+
+            nuove_gare.sort(key=lambda g: g["timestamp"])
+            agg_str = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
+
+            cache_dati = {
+                "ultimo_aggiornamento": agg_str,
+                "gare": nuove_gare,
+                "stato": "OK"
+            }
+        except Exception as e:
+            print(f"[ERRORE GENERALE] {e}", flush=True)
+            cache_dati["stato"] = f"Errore: {str(e)}"
+
+        time.sleep(60)
+
+
+_scraper_lock = threading.Lock()
+_scraper_partito = False
+
+
+def garantisci_scraper_attivo():
+    global _scraper_partito
+    with _scraper_lock:
+        if not _scraper_partito:
+            _scraper_partito = True
+            t = threading.Thread(target=estrai_dati_fipav, daemon=True)
+            t.start()
+
+
+@app.route('/')
+def home():
+    garantisci_scraper_attivo()
+    return send_from_directory('.', 'index.html')
+
+
+@app.route('/api/risultati')
+def api_risultati():
+    garantisci_scraper_attivo()
+    return jsonify(cache_dati)
+
+
+if __name__ == '__main__':
+    garantisci_scraper_attivo()
+    porta = int(os.environ.get("PORT", 5000))
+    app.run(host='0.0.0.0', port=porta, debug=False)
