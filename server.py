@@ -26,6 +26,7 @@ cache_dati = {
     "stato": "Sincronizzazione in corso..."
 }
 
+
 def estrai_dati_fipav():
     global cache_dati
     while True:
@@ -37,24 +38,24 @@ def estrai_dati_fipav():
 
                 for girone in GIRONI:
                     try:
-                        page.goto(girone["url"], wait_until="networkidle", timeout=25000)
-                        page.wait_for_timeout(3000)
+                        page.goto(girone["url"], wait_until="domcontentloaded", timeout=35000)
+                        page.wait_for_timeout(4000)
 
                         righe = page.evaluate("""() => {
-                        print(f"[DEBUG] Girone {girone['id']} -> righe trovate: {len(righe)}", flush=True)
-if righe:
-    print(f"[DEBUG] Esempio riga 0: {righe[0][:120]}", flush=True)
-
-                            const elementi = Array.from(document.querySelectorAll('tr, .match-row, .gara-item, mat-row, .card'));
+                            const elementi = Array.from(document.querySelectorAll('tr, .match-row, .gara-item, mat-row, .card, div, li'));
                             return elementi
-                                .map(el => el.innerText.trim())
-                                .filter(txt => txt.length > 15 && txt.includes('-'));
+                                .map(el => el.innerText ? el.innerText.trim() : '')
+                                .filter(txt => txt.length > 15 && txt.length < 400);
                         }""")
+
+                        print(f"[DEBUG] Girone {girone['id']} -> righe trovate: {len(righe)}", flush=True)
+                        if righe:
+                            print(f"[DEBUG] Esempio riga 0: {righe[0][:120]}", flush=True)
 
                         viste = set()
                         for riga in righe:
                             testo_pulito = " | ".join([line.strip() for line in riga.split('\n') if line.strip()])
-                            if testo_pulito in viste:
+                            if not testo_pulito or testo_pulito in viste:
                                 continue
                             viste.add(testo_pulito)
 
@@ -70,9 +71,11 @@ if righe:
                                 "is_live": is_live
                             })
                     except Exception as e_girone:
-                        print(f"Errore sul girone {girone['id']}: {e_girone}")
+                        print(f"[ERRORE] Girone {girone['id']}: {e_girone}", flush=True)
 
                 browser.close()
+
+            print(f"[DEBUG] Totale gare raccolte: {len(nuove_gare)}", flush=True)
 
             cache_dati = {
                 "ultimo_aggiornamento": datetime.now().strftime("%d/%m/%Y %H:%M:%S"),
@@ -80,17 +83,21 @@ if righe:
                 "stato": "OK"
             }
         except Exception as e:
+            print(f"[ERRORE GENERALE] {e}", flush=True)
             cache_dati["stato"] = f"Errore: {str(e)}"
 
         time.sleep(60)
+
 
 @app.route('/')
 def home():
     return send_from_directory('.', 'index.html')
 
+
 @app.route('/api/risultati')
 def api_risultati():
     return jsonify(cache_dati)
+
 
 thread_scraper = threading.Thread(target=estrai_dati_fipav, daemon=True)
 thread_scraper.start()
