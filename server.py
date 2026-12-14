@@ -41,6 +41,10 @@ def estrai_dati_fipav():
                         page.wait_for_timeout(3000)
 
                         righe = page.evaluate("""() => {
+                        print(f"[DEBUG] Girone {girone['id']} -> righe trovate: {len(righe)}", flush=True)
+if righe:
+    print(f"[DEBUG] Esempio riga 0: {righe[0][:120]}", flush=True)
+
                             const elementi = Array.from(document.querySelectorAll('tr, .match-row, .gara-item, mat-row, .card'));
                             return elementi
                                 .map(el => el.innerText.trim())
