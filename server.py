@@ -63,10 +63,9 @@ def sembra_una_gara(testo: str) -> bool:
 
 
 def estrai_timestamp(testo: str) -> float:
-    """Estrae data (GG/MM/AAAA o GG/MM) e ora (HH:MM) per ordinare cronologicamente."""
     match_data = re.search(r"\b(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?\b", testo)
     if not match_data:
-        return float("inf")  # Gare senza data riconosciuta vanno in fondo
+        return float("inf")
 
     giorno = int(match_data.group(1))
     mese = int(match_data.group(2))
@@ -77,9 +76,8 @@ def estrai_timestamp(testo: str) -> float:
         if anno < 100:
             anno += 2000
     else:
-        # Stagione pallavolistica: set-dic anno corrente, gen-lug anno successivo
         oggi = datetime.now()
-        anno = oggi.year if mese >= 8 else oggi.year
+        anno = oggi.year
 
     match_ora = re.search(r"\b(\d{1,2})[:.](\d{2})\b", testo)
     ora = int(match_ora.group(1)) if match_ora else 0
@@ -93,7 +91,6 @@ def estrai_timestamp(testo: str) -> float:
 
 
 def analizza_gara(testo: str) -> dict:
-    """Estrae data, ora, punteggio, parziali e prova a separare le squadre."""
     match_data = re.search(r"\b(\d{1,2}/\d{1,2}(?:/\d{2,4})?)\b", testo)
     data_str = match_data.group(1) if match_data else ""
 
@@ -106,7 +103,6 @@ def analizza_gara(testo: str) -> dict:
     match_parziali = re.search(r"Parziali:\s*\|?\s*([^|]+)", testo, re.IGNORECASE)
     parziali_str = match_parziali.group(1).strip() if match_parziali else ""
 
-    # Prova a estrarre le due squadre dai blocchi separati da " | "
     parti = [p.strip() for p in testo.split(" | ") if p.strip()]
     squadre = []
     for p in parti:
@@ -140,6 +136,7 @@ def analizza_gara(testo: str) -> dict:
 
 def estrai_dati_fipav():
     global cache_dati
+    print("[SCRAPER] Loop di estrazione avviato.", flush=True)
     while True:
         nuove_gare = []
         try:
@@ -153,74 +150,8 @@ def estrai_dati_fipav():
 
                 for girone in GIRONI:
                     try:
+                        print(f"[SCRAPER] Visito girone {girone['id']}...", flush=True)
                         page.goto(girone["url"], wait_until="domcontentloaded", timeout=35000)
                         page.wait_for_timeout(5000)
 
-                        righe = page.evaluate("""() => {
-                            const elementi = Array.from(document.querySelectorAll('tr, .match-row, .gara-item, mat-row, .card, div, li'));
-                            return elementi
-                                .map(el => el.innerText ? el.innerText.trim() : '')
-                                .filter(txt => txt.length > 15 && txt.length < 400);
-                        }""")
-
-                        viste = set()
-                        for riga in righe:
-                            testo_pulito = " | ".join([line.strip() for line in riga.split('\n') if line.strip()])
-                            if not testo_pulito or testo_pulito in viste:
-                                continue
-                            viste.add(testo_pulito)
-
-                            if not sembra_una_gara(testo_pulito):
-                                continue
-
-                            info = analizza_gara(testo_pulito)
-                            is_junior = "JUNIOR" in testo_pulito.upper()
-                            is_live = any(k in testo_pulito.upper() for k in ["IN CORSO", "LIVE", "SET 1", "SET 2", "SET 3", "SET 4", "SET 5"])
-
-                            nuove_gare.append({
-                                "girone_id": girone["id"],
-                                "campionato": girone["nome"],
-                                "campionato_short": girone["short"],
-                                "url_girone": girone["url"],
-                                "raw_text": testo_pulito,
-                                "is_junior": is_junior,
-                                "is_live": is_live,
-                                **info
-                            })
-
-                    except Exception as e_girone:
-                        print(f"[ERRORE] Girone {girone['id']}: {e_girone}", flush=True)
-
-                browser.close()
-
-            # Ordina cronologicamente per data e ora (più recenti / prossime in ordine)
-            nuove_gare.sort(key=lambda g: g["timestamp"])
-
-            cache_dati = {
-                "ultimo_aggiornamento": datetime.now().strftime("%d/%m/%Y %H:%M:%S"),
-                "gare": nuove_gare,
-                "stato": "OK"
-            }
-        except Exception as e:
-            print(f"[ERRORE GENERALE] {e}", flush=True)
-            cache_dati["stato"] = f"Errore: {str(e)}"
-
-        time.sleep(60)
-
-
-@app.route('/')
-def home():
-    return send_from_directory('.', 'index.html')
-
-
-@app.route('/api/risultati')
-def api_risultati():
-    return jsonify(cache_dati)
-
-
-thread_scraper = threading.Thread(target=estrai_dati_fipav, daemon=True)
-thread_scraper.start()
-
-if __name__ == '__main__':
-    porta = int(os.environ.get("PORT", 5000))
-    app.run(host='0.0.0.0', port=porta, debug=False)
+                        righe =
