@@ -34,12 +34,26 @@ def estrai_dati_fipav():
         try:
             with sync_playwright() as p:
                 browser = p.chromium.launch(headless=True)
-                page = browser.new_page()
+                context = browser.new_context(
+                    user_agent="Mozilla/5.0 (Linux; Android 13; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Mobile Safari/537.36",
+                    locale="it-IT"
+                )
+                page = context.new_page()
+
+                # PUNTO 2: Ascolto delle risposte di rete (API / errori)
+                def log_risposta(response):
+                    url = response.url
+                    status = response.status
+                    if status >= 400 or "api" in url.lower() or "gironi" in url.lower() or "gare" in url.lower():
+                        print(f"[NET {status}] {url}", flush=True)
+
+                page.on("response", log_risposta)
+                page.on("requestfailed", lambda req: print(f"[NET FAIL] {req.url} -> {req.failure}", flush=True))
 
                 for girone in GIRONI:
                     try:
                         page.goto(girone["url"], wait_until="domcontentloaded", timeout=35000)
-                        page.wait_for_timeout(4000)
+                        page.wait_for_timeout(5000)
 
                         righe = page.evaluate("""() => {
                             const elementi = Array.from(document.querySelectorAll('tr, .match-row, .gara-item, mat-row, .card, div, li'));
@@ -49,8 +63,6 @@ def estrai_dati_fipav():
                         }""")
 
                         print(f"[DEBUG] Girone {girone['id']} -> righe trovate: {len(righe)}", flush=True)
-                        if righe:
-                            print(f"[DEBUG] Esempio riga 0: {righe[0][:120]}", flush=True)
 
                         viste = set()
                         for riga in righe:
