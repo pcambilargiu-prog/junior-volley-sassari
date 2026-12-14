@@ -30,82 +30,86 @@ cache_dati = {
     "stato": "In attesa di avvio...",
 }
 
-HTML_RIGHE = [
-    "<!DOCTYPE html>",
-    "<html lang='it'>",
-    "<head>",
-    "  <meta charset='UTF-8' />",
-    "  <meta name='viewport' content='width=device-width, initial-scale=1.0' />",
-    "  <title>Junior Volley Sassari - Risultati & Calendario</title>",
-    "  <style>",
-    "    body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; background:#090d16; color:#f3f4f6; margin:0; padding:16px; }",
-    "    .box { max-width:680px; margin:0 auto; }",
-    "    .card { background:#111827; border:1px solid rgba(255,255,255,0.1); border-radius:14px; padding:14px; margin-bottom:10px; }",
-    "    .top { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; gap:8px; }",
-    "    button { background:#2563eb; color:#fff; border:0; border-radius:10px; padding:8px 14px; font-weight:700; cursor:pointer; }",
-    "    .muted { color:#9ca3af; font-size:12px; }",
-    "    .gara-titolo { font-weight:700; font-size:15px; margin-top:4px; }",
-    "  </style>",
-    "</head>",
-    "<body>",
-    "  <div class='box'>",
-    "    <div class='top'>",
-    "      <div>",
-    "        <h2 style='margin:0;'>Junior Volley Sassari</h2>",
-    "        <div class='muted' id='stato'>Connessione in corso...</div>",
-    "      </div>",
-    "      <button type='button' id='btn-aggiorna'>Aggiorna</button>",
-    "    </div>",
-    "    <div class='muted' id='agg' style='margin-bottom:12px;'>Aggiornamento: in attesa</div>",
-    "    <div id='lista'><div class='card muted'>Caricamento dati in corso...</div></div>",
-    "  </div>",
-    "  <script>",
-    "    let tentativi = 0;",
-    "    function esc(v) {",
-    "      return String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');",
-    "    }",
-    "    async function carica(manuale) {",
-    "      const statoEl = document.getElementById('stato');",
-    "      const aggEl = document.getElementById('agg');",
-    "      const listaEl = document.getElementById('lista');",
-    "      if (manuale) tentativi = 0;",
-    "      statoEl.textContent = tentativi > 0 ? 'Connessione al server (' + tentativi + ')...' : 'Aggiornamento...';",
-    "      try {",
-    "        const res = await fetch('/api/risultati?t=' + Date.now(), { cache: 'no-store' });",
-    "        if (!res.ok) throw new Error('HTTP ' + res.status);",
-    "        const data = await res.json();",
-    "        tentativi = 0;",
-    "        statoEl.textContent = data.stato || 'OK';",
-    "        if (data.ultimo_aggiornamento) {",
-    "          aggEl.textContent = 'Aggiornamento: ' + data.ultimo_aggiornamento;",
-    "        }",
-    "        const gare = Array.isArray(data.gare) ? data.gare : [];",
-    "        if (!gare.length) {",
-    "          listaEl.innerHTML = '<div class=\\'card muted\\'>Sincronizzazione in corso o nessuna gara trovata. Riprova tra qualche secondo.</div>';",
-    "          return;",
-    "        }",
-    "        listaEl.innerHTML = gare.map(function(g) {",
-    "          const meta = [esc(g.campionato_short), esc(g.data), esc(g.ora)].filter(Boolean).join(' · ');",
-    "          const match = esc(g.casa) + ' - ' + esc(g.ospite) + (g.score ? ' (' + esc(g.score) + ')' : '');",
-    "          const parz = g.parziali ? '<div class=\\'muted\\' style=\\'margin-top:4px;\\'>Parziali: ' + esc(g.parziali) + '</div>' : '';",
-    "          return '<div class=\\'card\\'><div class=\\'muted\\'>' + meta + '</div><div class=\\'gara-titolo\\'>' + match + '</div>' + parz + '</div>';",
-    "        }).join('');",
-    "      } catch (e) {",
-    "        tentativi += 1;",
-    "        statoEl.textContent = 'Server in avvio, riprovo...';",
-    "        listaEl.innerHTML = '<div class=\\'card muted\\'>Connessione al server in corso, attendi qualche secondo...</div>';",
-    "        setTimeout(function() { carica(false); }, 4000);",
-    "      }",
-    "    }",
-    "    document.getElementById('btn-aggiorna').addEventListener('click', function() { carica(true); });",
-    "    carica(true);",
-    "    setInterval(function() { carica(false); }, 30000);",
-    "  </script>",
-    "</body>",
-    "</html>",
-]
 
-HTML_PAGE = "\n".join(HTML_RIGHE)
+def esc_html(valore) -> str:
+    s = str(valore or "")
+    return (
+        s.replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace('"', "&quot;")
+    )
+
+
+def costruisci_html() -> str:
+    gare = cache_dati.get("gare") or []
+    stato = esc_html(cache_dati.get("stato") or "OK")
+    agg = esc_html(cache_dati.get("ultimo_aggiornamento") or "in attesa")
+
+    righe_html = [
+        "<!DOCTYPE html>",
+        "<html lang='it'>",
+        "<head>",
+        "  <meta charset='UTF-8' />",
+        "  <meta name='viewport' content='width=device-width, initial-scale=1.0' />",
+        "  <title>Junior Volley Sassari</title>",
+        "  <style>",
+        "    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #090d16; color: #f3f4f6; margin: 0; padding: 16px; }",
+        "    .box { max-width: 680px; margin: 0 auto; }",
+        "    .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }",
+        "    .btn { display: inline-block; background: #2563eb; color: #fff; text-decoration: none; border-radius: 10px; padding: 8px 14px; font-weight: 700; }",
+        "    .muted { color: #9ca3af; font-size: 12px; }",
+        "    .card { background: #111827; border: 1px solid rgba(255,255,255,0.1); border-radius: 14px; padding: 14px; margin-bottom: 10px; }",
+        "    .titolo { font-weight: 700; font-size: 15px; margin-top: 4px; }",
+        "  </style>",
+    ]
+
+    if not gare:
+        righe_html.append("  <meta http-equiv='refresh' content='5' />")
+
+    righe_html.extend([
+        "</head>",
+        "<body>",
+        "  <div class='box'>",
+        "    <div class='top'>",
+        "      <div>",
+        "        <h2 style='margin:0;'>Junior Volley Sassari</h2>",
+        f"        <div class='muted'>Stato: {stato}</div>",
+        "      </div>",
+        "      <a class='btn' href='/'>Aggiorna</a>",
+        "    </div>",
+        f"    <div class='muted' style='margin-bottom:12px;'>Aggiornamento: {agg} · Totale gare: {len(gare)}</div>",
+    ])
+
+    if not gare:
+        righe_html.append("    <div class='card muted'>Raccolta dati in corso, ricaricamento automatico ogni 5 secondi...</div>")
+    else:
+        for g in gare:
+            camp = esc_html(g.get("campionato_short") or "")
+            data = esc_html(g.get("data") or "")
+            ora = esc_html(g.get("ora") or "")
+            casa = esc_html(g.get("casa") or "")
+            ospite = esc_html(g.get("ospite") or "")
+            score = esc_html(g.get("score") or "")
+            parz = esc_html(g.get("parziali") or "")
+
+            meta_parti = [p for p in [camp, data, ora] if p]
+            meta_str = " · ".join(meta_parti)
+            score_str = f" ({score})" if score else ""
+
+            righe_html.append("    <div class='card'>")
+            righe_html.append(f"      <div class='muted'>{meta_str}</div>")
+            righe_html.append(f"      <div class='titolo'>{casa} - {ospite}{score_str}</div>")
+            if parz:
+                righe_html.append(f"      <div class='muted' style='margin-top:4px;'>Parziali: {parz}</div>")
+            righe_html.append("    </div>")
+
+    righe_html.extend([
+        "  </div>",
+        "</body>",
+        "</html>",
+    ])
+    return "\n".join(righe_html)
 
 
 def estrai_timestamp(testo: str) -> float:
@@ -242,7 +246,7 @@ def garantisci_scraper():
 @app.route("/")
 def home():
     garantisci_scraper()
-    return Response(HTML_PAGE, mimetype="text/html; charset=utf-8")
+    return Response(costruisci_html(), mimetype="text/html; charset=utf-8")
 
 
 @app.route("/api/risultati")
