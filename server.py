@@ -11,12 +11,14 @@ app = Flask(__name__, static_folder='.')
 GIRONI = [
     {
         "id": "64141",
-        "nome": "Serie D Femminile - Girone C (CR Sardegna)",
+        "nome": "Serie D Femminile - Girone C",
+        "short": "Serie D",
         "url": "https://public.fipavonline.it/gironi/64141"
     },
     {
         "id": "64617",
-        "nome": "Seconda Divisione Femminile (CT Sassari)",
+        "nome": "Seconda Divisione Femminile",
+        "short": "2ª Divisione",
         "url": "https://public.fipavonline.it/gironi/64617"
     }
 ]
@@ -47,20 +49,93 @@ PAROLE_ESCLUSE = [
 
 def sembra_una_gara(testo: str) -> bool:
     upper = testo.upper()
-
     if any(p in upper for p in PAROLE_ESCLUSE):
         return False
-
-    # Evita righe che sono solo il nome di una squadra senza dettagli/risultato/orario/parziali
     if upper.strip() == "ASD JUNIOR VOLLEY":
         return False
 
-    # Accetta testi che contengono parziali, set, un punteggio (es. 0-3 o 3–0) o separatori di gara con almeno due parti
     ha_parziali = "PARZIALI" in upper or bool(re.search(r"\bSET\s*[1-5]\b", upper))
     ha_punteggio = bool(re.search(r"\b\d\s*[-–]\s*\d\b", upper))
+    ha_data = bool(re.search(r"\b\d{1,2}/\d{1,2}(?:/\d{2,4})?\b", upper))
     ha_piu_campi = testo.count(" | ") >= 2 and len(testo) >= 25
 
-    return ha_parziali or ha_punteggio or ha_piu_campi
+    return ha_parziali or ha_punteggio or ha_data or ha_piu_campi
+
+
+def estrai_timestamp(testo: str) -> float:
+    """Estrae data (GG/MM/AAAA o GG/MM) e ora (HH:MM) per ordinare cronologicamente."""
+    match_data = re.search(r"\b(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?\b", testo)
+    if not match_data:
+        return float("inf")  # Gare senza data riconosciuta vanno in fondo
+
+    giorno = int(match_data.group(1))
+    mese = int(match_data.group(2))
+    anno_str = match_data.group(3)
+
+    if anno_str:
+        anno = int(anno_str)
+        if anno < 100:
+            anno += 2000
+    else:
+        # Stagione pallavolistica: set-dic anno corrente, gen-lug anno successivo
+        oggi = datetime.now()
+        anno = oggi.year if mese >= 8 else oggi.year
+
+    match_ora = re.search(r"\b(\d{1,2})[:.](\d{2})\b", testo)
+    ora = int(match_ora.group(1)) if match_ora else 0
+    minuti = int(match_ora.group(2)) if match_ora else 0
+
+    try:
+        dt = datetime(anno, mese, giorno, ora, minuti)
+        return dt.timestamp()
+    except ValueError:
+        return float("inf")
+
+
+def analizza_gara(testo: str) -> dict:
+    """Estrae data, ora, punteggio, parziali e prova a separare le squadre."""
+    match_data = re.search(r"\b(\d{1,2}/\d{1,2}(?:/\d{2,4})?)\b", testo)
+    data_str = match_data.group(1) if match_data else ""
+
+    match_ora = re.search(r"\b(\d{1,2}[:.]\d{2})\b", testo)
+    ora_str = match_ora.group(1).replace(".", ":") if match_ora else ""
+
+    match_score = re.search(r"\b([0-3]\s*[-–]\s*[0-3])\b", testo)
+    score_str = match_score.group(1).replace(" ", "") if match_score else ""
+
+    match_parziali = re.search(r"Parziali:\s*\|?\s*([^|]+)", testo, re.IGNORECASE)
+    parziali_str = match_parziali.group(1).strip() if match_parziali else ""
+
+    # Prova a estrarre le due squadre dai blocchi separati da " | "
+    parti = [p.strip() for p in testo.split(" | ") if p.strip()]
+    squadre = []
+    for p in parti:
+        p_up = p.upper()
+        if any(skip in p_up for skip in ["PARZIALI", "GIRONE", "GIORNATA", "GARA", "PALESTRA", "VIA ", "ARBITRO"]):
+            continue
+        if re.fullmatch(r"\d{1,2}/\d{1,2}(?:/\d{2,4})?", p):
+            continue
+        if re.fullmatch(r"\d{1,2}[:.]\d{2}", p):
+            continue
+        if re.fullmatch(r"[0-3]\s*[-–]\s*[0-3]", p):
+            continue
+        if re.fullmatch(r"[\d/\s·\-–]+", p):
+            continue
+        if len(p) >= 3:
+            squadre.append(p)
+
+    casa = squadre[0] if len(squadre) >= 1 else ""
+    ospite = squadre[1] if len(squadre) >= 2 else ""
+
+    return {
+        "data": data_str,
+        "ora": ora_str,
+        "casa": casa,
+        "ospite": ospite,
+        "score": score_str,
+        "parziali": parziali_str,
+        "timestamp": estrai_timestamp(testo)
+    }
 
 
 def estrai_dati_fipav():
@@ -76,15 +151,6 @@ def estrai_dati_fipav():
                 )
                 page = context.new_page()
 
-                def log_risposta(response):
-                    url = response.url
-                    status = response.status
-                    if status >= 400:
-                        print(f"[NET {status}] {url}", flush=True)
-
-                page.on("response", log_risposta)
-                page.on("requestfailed", lambda req: print(f"[NET FAIL] {req.url} -> {req.failure}", flush=True))
-
                 for girone in GIRONI:
                     try:
                         page.goto(girone["url"], wait_until="domcontentloaded", timeout=35000)
@@ -98,8 +164,6 @@ def estrai_dati_fipav():
                         }""")
 
                         viste = set()
-                        conteggio_girone = 0
-
                         for riga in righe:
                             testo_pulito = " | ".join([line.strip() for line in riga.split('\n') if line.strip()])
                             if not testo_pulito or testo_pulito in viste:
@@ -109,27 +173,28 @@ def estrai_dati_fipav():
                             if not sembra_una_gara(testo_pulito):
                                 continue
 
+                            info = analizza_gara(testo_pulito)
                             is_junior = "JUNIOR" in testo_pulito.upper()
                             is_live = any(k in testo_pulito.upper() for k in ["IN CORSO", "LIVE", "SET 1", "SET 2", "SET 3", "SET 4", "SET 5"])
 
                             nuove_gare.append({
                                 "girone_id": girone["id"],
                                 "campionato": girone["nome"],
+                                "campionato_short": girone["short"],
                                 "url_girone": girone["url"],
                                 "raw_text": testo_pulito,
                                 "is_junior": is_junior,
-                                "is_live": is_live
+                                "is_live": is_live,
+                                **info
                             })
-                            conteggio_girone += 1
-
-                        print(f"[DEBUG] Girone {girone['id']} -> gare valide: {conteggio_girone}", flush=True)
 
                     except Exception as e_girone:
                         print(f"[ERRORE] Girone {girone['id']}: {e_girone}", flush=True)
 
                 browser.close()
 
-            print(f"[DEBUG] Totale gare valide raccolte: {len(nuove_gare)}", flush=True)
+            # Ordina cronologicamente per data e ora (più recenti / prossime in ordine)
+            nuove_gare.sort(key=lambda g: g["timestamp"])
 
             cache_dati = {
                 "ultimo_aggiornamento": datetime.now().strftime("%d/%m/%Y %H:%M:%S"),
