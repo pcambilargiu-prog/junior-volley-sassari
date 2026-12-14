@@ -230,4 +230,191 @@
       color: #fca5a5;
     }
 
-    .
+    .match-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .teams {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .team {
+      font-size: 15px;
+      font-weight: 700;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .score-box {
+      font-size: 18px;
+      font-weight: 800;
+      padding: 8px 12px;
+      border-radius: 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      min-width: 64px;
+      text-align: center;
+    }
+
+    .parziali {
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .empty {
+      text-align: center;
+      padding: 32px 18px;
+      background: var(--surface);
+      border: 1px dashed var(--border);
+      border-radius: 16px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <section class="hero">
+      <div class="hero-top">
+        <span class="club-badge">Junior Volley Sassari</span>
+        <span class="status-pill">
+          <span class="dot"></span>
+          <span id="stato-testo">Connessione...</span>
+        </span>
+      </div>
+      <h1>Risultati &amp; Calendario</h1>
+      <p class="subtitle">Gironi FIPAV sincronizzati automaticamente</p>
+      <div class="meta-bar">
+        <span id="ultimo-agg">Aggiornamento: in attesa</span>
+        <span id="fonte-info">FIPAV Online</span>
+      </div>
+    </section>
+
+    <section class="controls">
+      <div class="filters" id="filtri">
+        <button class="filter-btn active" data-filter="tutte">Tutte</button>
+        <button class="filter-btn" data-filter="junior">Junior Sassari</button>
+        <button class="filter-btn" data-filter="64141">Serie D</button>
+        <button class="filter-btn" data-filter="64617">2ª Divisione</button>
+      </div>
+      <div class="toolbar">
+        <span class="count-label" id="conteggio">Caricamento gare...</span>
+        <button class="refresh-btn" id="btn-aggiorna" type="button">Aggiorna</button>
+      </div>
+    </section>
+
+    <main class="matches" id="lista-gare">
+      <div class="empty">Caricamento dati in corso...</div>
+    </main>
+  </div>
+
+  <script>
+    let gareCache = [];
+    let filtroAttivo = "tutte";
+
+    function pulisciTesto(str) {
+      return (str || "").replace(/\s+/g, " ").trim();
+    }
+
+    function renderGare() {
+      const lista = document.getElementById("lista-gare");
+      const conteggio = document.getElementById("conteggio");
+
+      const filtrate = gareCache.filter((g) => {
+        const haSquadre = Boolean(pulisciTesto(g.casa) || pulisciTesto(g.ospite));
+        if (!haSquadre) return false;
+        if (filtroAttivo === "junior") return Boolean(g.is_junior);
+        if (filtroAttivo === "64141" || filtroAttivo === "64617") {
+          return String(g.girone_id) === filtroAttivo;
+        }
+        return true;
+      });
+
+      conteggio.textContent = `${filtrate.length} ${filtrate.length === 1 ? "gara" : "gare"}`;
+
+      if (!filtrate.length) {
+        lista.innerHTML = '<div class="empty">Nessuna gara trovata per questo filtro.</div>';
+        return;
+      }
+
+      lista.innerHTML = filtrate
+        .map((g) => {
+          const casa = pulisciTesto(g.casa) || "Squadra casa";
+          const ospite = pulisciTesto(g.ospite) || "Squadra ospite";
+          const score = pulisciTesto(g.score) || "-";
+          const dataOra = [pulisciTesto(g.data), pulisciTesto(g.ora)].filter(Boolean).join(" • ");
+          const parziali = pulisciTesto(g.parziali);
+
+          return `
+            <article class="card ${g.is_junior ? "junior" : ""}">
+              <div class="card-top">
+                <span>${dataOra || "Data da definire"}</span>
+                <div class="badges">
+                  ${g.is_live ? '<span class="badge live">LIVE</span>' : ""}
+                  ${g.is_junior ? '<span class="badge junior">Junior Sassari</span>' : ""}
+                  <span class="badge">${pulisciTesto(g.campionato_short) || pulisciTesto(g.campionato)}</span>
+                </div>
+              </div>
+              <div class="match-row">
+                <div class="teams">
+                  <div class="team">${casa}</div>
+                  <div class="team">${ospite}</div>
+                </div>
+                <div class="score-box">${score}</div>
+              </div>
+              ${parziali ? `<div class="parziali">Parziali: ${parziali}</div>` : ""}
+            </article>
+          `;
+        })
+        .join("");
+    }
+
+    async function caricaRisultati() {
+      const statoEl = document.getElementById("stato-testo");
+      const aggEl = document.getElementById("ultimo-agg");
+
+      try {
+        const res = await fetch("/api/risultati", { cache: "no-store" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+
+        gareCache = Array.isArray(data.gare) ? data.gare : [];
+        statoEl.textContent = data.stato || "OK";
+        if (data.ultimo_aggiornamento) {
+          aggEl.textContent = `Aggiornamento: ${data.ultimo_aggiornamento}`;
+        }
+        renderGare();
+      } catch (err) {
+        statoEl.textContent = "Errore caricamento";
+        document.getElementById("lista-gare").innerHTML =
+          '<div class="empty">Impossibile caricare i dati al momento. Riprova tra qualche secondo.</div>';
+      }
+    }
+
+    document.querySelectorAll(".filter-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".filter-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        filtroAttivo = btn.dataset.filter;
+        renderGare();
+      });
+    });
+
+    document.getElementById("btn-aggiorna").addEventListener("click", caricaRisultati);
+
+    caricaRisultati();
+    setInterval(caricaRisultati, 30000);
+  </script>
+</body>
+</html>
