@@ -3,185 +3,502 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#0f172a" />
-  <title>Junior Volley Sassari — Live</title>
+  <title>Junior Volley Sassari • Risultati & Calendario</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: #0f172a;
-      color: #f8fafc;
-      padding: 16px;
-      padding-bottom: 40px;
+    :root {
+      --bg: #090d16;
+      --surface: #111827;
+      --surface-2: #192234;
+      --border: rgba(255, 255, 255, 0.08);
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --primary: #3b82f6;
+      --primary-glow: rgba(59, 130, 246, 0.22);
+      --junior: #10b981;
+      --junior-bg: rgba(16, 185, 129, 0.14);
+      --live: #ef4444;
+      --amber: #f59e0b;
     }
-    header {
-      background: #1e293b;
-      border: 1px solid #334155;
-      border-radius: 14px;
-      padding: 16px;
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: radial-gradient(circle at top, #131c31 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 16px 14px 40px;
+    }
+
+    .container {
+      max-width: 680px;
+      margin: 0 auto;
+    }
+
+    /* Header Hero */
+    .hero {
+      background: linear-gradient(135deg, #172554 0%, #0f172a 70%);
+      border: 1px solid rgba(96, 165, 250, 0.25);
+      border-radius: 20px;
+      padding: 18px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
       margin-bottom: 14px;
     }
-    h1 { font-size: 1.25rem; margin-bottom: 4px; }
-    .sub { font-size: 0.85rem; color: #94a3b8; }
-    .meta {
+
+    .hero-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+
+    .club-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #93c5fd;
+      background: rgba(59, 130, 246, 0.16);
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: #d1fae5;
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(16, 185, 129, 0.28);
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--junior);
+      box-shadow: 0 0 8px var(--junior);
+    }
+
+    h1 {
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-bottom: 4px;
+    }
+
+    .subtitle {
+      font-size: 13px;
+      color: #cbd5e1;
+      margin-bottom: 12px;
+    }
+
+    .meta-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    /* Controlli e Filtri */
+    .controls {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .filters {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+      scrollbar-width: none;
+    }
+
+    .filters::-webkit-scrollbar {
+      display: none;
+    }
+
+    .filter-btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: #cbd5e1;
+      padding: 9px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .filter-btn.active {
+      background: var(--primary);
+      color: #ffffff;
+      border-color: var(--primary);
+      box-shadow: 0 4px 14px var(--primary-glow);
+    }
+
+    .toolbar {
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 8px;
-      margin-top: 12px;
-      font-size: 0.78rem;
-      color: #cbd5e1;
-      flex-wrap: wrap;
     }
-    .filters {
-      display: flex;
-      gap: 8px;
-      margin-bottom: 14px;
-      overflow-x: auto;
-      padding-bottom: 4px;
+
+    .count-label {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 500;
     }
-    button.filter-btn {
-      background: #1e293b;
-      color: #e2e8f0;
-      border: 1px solid #334155;
-      border-radius: 999px;
-      padding: 8px 14px;
-      font-size: 0.85rem;
-      white-space: nowrap;
+
+    .sort-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: #e5e7eb;
+      border-radius: 10px;
+      padding: 6px 11px;
+      font-size: 12px;
+      font-weight: 600;
       cursor: pointer;
     }
-    button.filter-btn.active {
-      background: #2563eb;
-      border-color: #3b82f6;
-      color: #fff;
-      font-weight: 600;
+
+    /* Match Cards */
+    .matches {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
     }
-    .card {
-      background: #1e293b;
-      border: 1px solid #334155;
-      border-radius: 12px;
-      padding: 14px;
+
+    .match-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px 15px;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+
+    .match-card.junior {
+      border-left: 4px solid var(--junior);
+      background: linear-gradient(180deg, rgba(16, 185, 129, 0.06) 0%, var(--surface) 100%);
+    }
+
+    .match-card.live {
+      border-left: 4px solid var(--live);
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
       margin-bottom: 10px;
+      font-size: 11.5px;
+      color: var(--muted);
     }
-    .card.junior {
-      border-left: 4px solid #38bdf8;
-      background: #172554;
-    }
-    .girone-tag {
-      font-size: 0.75rem;
+
+    .league-tag {
+      font-weight: 700;
       color: #93c5fd;
-      margin-bottom: 6px;
-      font-weight: 600;
     }
-    .match-text {
-      font-size: 0.95rem;
-      line-height: 1.4;
+
+    .date-tag {
+      font-weight: 600;
+      color: #e2e8f0;
+      background: var(--surface-2);
+      padding: 3px 8px;
+      border-radius: 6px;
+    }
+
+    .match-body {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .teams {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .team-row {
+      font-size: 15px;
+      font-weight: 700;
       color: #f8fafc;
+      line-height: 1.3;
       word-break: break-word;
     }
-    .badges {
-      margin-top: 8px;
-      display: flex;
-      gap: 6px;
-      flex-wrap: wrap;
+
+    .team-row.highlight {
+      color: #6ee7b7;
     }
-    .badge {
-      font-size: 0.7rem;
-      padding: 2px 8px;
-      border-radius: 999px;
+
+    .raw-fallback {
+      font-size: 14px;
+      line-height: 1.45;
+      color: #f1f5f9;
       font-weight: 600;
     }
-    .badge-junior { background: #0284c7; color: #fff; }
-    .badge-live { background: #dc2626; color: #fff; }
-    .empty {
-      text-align: center;
-      color: #94a3b8;
-      background: #1e293b;
-      border: 1px dashed #334155;
+
+    .score-box {
+      background: var(--surface-2);
+      border: 1px solid rgba(255, 255, 255, 0.1);
       border-radius: 12px;
-      padding: 24px 16px;
-      font-size: 0.9rem;
+      padding: 8px 12px;
+      min-width: 68px;
+      text-align: center;
+      flex-shrink: 0;
+    }
+
+    .score-value {
+      font-size: 18px;
+      font-weight: 800;
+      color: #ffffff;
+      letter-spacing: 0.03em;
+    }
+
+    .score-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .card-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 11px;
+      padding-top: 9px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .sets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+
+    .set-chip {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #cbd5e1;
+      background: rgba(255, 255, 255, 0.05);
+      padding: 3px 7px;
+      border-radius: 6px;
+    }
+
+    .badges {
+      display: flex;
+      gap: 6px;
+      margin-left: auto;
+    }
+
+    .badge-junior {
+      font-size: 10.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #6ee7b7;
+      background: var(--junior-bg);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      padding: 3px 8px;
+      border-radius: 999px;
+    }
+
+    .badge-live {
+      font-size: 10.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      color: #fecaca;
+      background: rgba(239, 68, 68, 0.2);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      padding: 3px 8px;
+      border-radius: 999px;
+    }
+
+    .empty-state {
+      background: var(--surface);
+      border: 1px dashed rgba(255, 255, 255, 0.16);
+      border-radius: 16px;
+      padding: 32px 18px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.5;
     }
   </style>
 </head>
 <body>
-  <header>
-    <h1>Junior Volley Sassari</h1>
-    <div class="sub">Cod. 19.094.0168 • Serie D (64141) &amp; 2ª Div. (64617)</div>
-    <div class="meta">
-      <span id="stato">Caricamento...</span>
-      <span id="aggiornamento">--</span>
+  <div class="container">
+    <div class="hero">
+      <div class="hero-top">
+        <span class="club-badge">🏐 FIPAV Sardegna</span>
+        <span class="status-pill"><span class="dot"></span><span id="statoText">Caricamento...</span></span>
+      </div>
+      <h1>Junior Volley Sassari</h1>
+      <div class="subtitle">Cod. 19.094.0168 • Serie D (64141) &amp; 2ª Div. (64617)</div>
+      <div class="meta-bar">
+        <span id="aggText">Aggiornamento in corso...</span>
+        <span>Auto-sync 60s</span>
+      </div>
     </div>
-  </header>
 
-  <div class="filters">
-    <button class="filter-btn active" data-filter="junior">Solo Junior Volley</button>
-    <button class="filter-btn" data-filter="all">Tutte le gare</button>
-    <button class="filter-btn" data-filter="64141">Serie D (64141)</button>
-    <button class="filter-btn" data-filter="64617">2ª Div. (64617)</button>
+    <div class="controls">
+      <div class="filters">
+        <button class="filter-btn active" data-filter="junior">Solo Junior Volley</button>
+        <button class="filter-btn" data-filter="all">Tutte le gare</button>
+        <button class="filter-btn" data-filter="64141">Serie D (64141)</button>
+        <button class="filter-btn" data-filter="64617">2ª Div. (64617)</button>
+      </div>
+
+      <div class="toolbar">
+        <span class="count-label" id="countLabel">0 gare</span>
+        <button class="sort-btn" id="sortBtn">Ordine: Data ↑ (Cronologico)</button>
+      </div>
+    </div>
+
+    <div class="matches" id="matchesList">
+      <div class="empty-state">Caricamento gare in corso...</div>
+    </div>
   </div>
 
-  <main id="lista"></main>
-
   <script>
-    let filtroAttuale = "junior";
-    let datiCache = { gare: [], ultimo_aggiornamento: null, stato: "" };
+    let tutteLeGare = [];
+    let filtroAttivo = "junior";
+    let ordineCrescente = true;
 
     document.querySelectorAll(".filter-btn").forEach(btn => {
       btn.addEventListener("click", () => {
         document.querySelectorAll(".filter-btn").forEach(b => b.classList.remove("active"));
         btn.classList.add("active");
-        filtroAttuale = btn.dataset.filter;
-        render();
+        filtroAttivo = btn.dataset.filter;
+        renderGare();
       });
     });
 
-    function render() {
-      const lista = document.getElementById("lista");
-      document.getElementById("stato").textContent = "Stato: " + (datiCache.stato || "N/D");
-      document.getElementById("aggiornamento").textContent =
-        datiCache.ultimo_aggiornamento ? "Agg.: " + datiCache.ultimo_aggiornamento : "In attesa...";
+    document.getElementById("sortBtn").addEventListener("click", () => {
+      ordineCrescente = !ordineCrescente;
+      document.getElementById("sortBtn").textContent = ordineCrescente
+        ? "Ordine: Data ↑ (Cronologico)"
+        : "Ordine: Data ↓ (Più recenti)";
+      renderGare();
+    });
 
-      const gare = Array.isArray(datiCache.gare) ? datiCache.gare : [];
-      const filtrate = gare.filter(g => {
-        if (filtroAttuale === "junior") return Boolean(g.is_junior);
-        if (filtroAttuale === "64141") return String(g.girone_id) === "64141";
-        if (filtroAttuale === "64617") return String(g.girone_id) === "64617";
+    function formatSetChips(parziali) {
+      if (!parziali) return "";
+      const sets = parziali.split(/[·,]/).map(s => s.trim()).filter(Boolean);
+      return sets.map(s => `<span class="set-chip">${s}</span>`).join("");
+    }
+
+    function renderGare() {
+      const container = document.getElementById("matchesList");
+      let filtrati = tutteLeGare.filter(g => {
+        if (filtroAttivo === "junior") return g.is_junior;
+        if (filtroAttivo === "64141") return g.girone_id === "64141";
+        if (filtroAttivo === "64617") return g.girone_id === "64617";
         return true;
       });
 
-      if (!filtrate.length) {
-        lista.innerHTML = `<div class="empty">Nessuna gara trovata per questo filtro al momento. Il server aggiorna i dati ogni 60 secondi.</div>`;
+      filtrati.sort((a, b) => {
+        const ta = typeof a.timestamp === "number" ? a.timestamp : Infinity;
+        const tb = typeof b.timestamp === "number" ? b.timestamp : Infinity;
+        return ordineCrescente ? ta - tb : tb - ta;
+      });
+
+      document.getElementById("countLabel").textContent =
+        `${filtrati.length} ${filtrati.length === 1 ? "gara" : "gare"}`;
+
+      if (filtrati.length === 0) {
+        container.innerHTML = `<div class="empty-state">Nessuna gara trovata per questo filtro al momento.<br>Il server aggiorna i dati ogni 60 secondi.</div>`;
         return;
       }
 
-      lista.innerHTML = filtrate.map(g => `
-        <article class="card ${g.is_junior ? "junior" : ""}">
-          <div class="girone-tag">${g.campionato || g.girone_id}</div>
-          <div class="match-text">${g.raw_text || ""}</div>
-          <div class="badges">
-            ${g.is_junior ? `<span class="badge badge-junior">JUNIOR VOLLEY</span>` : ""}
-            ${g.is_live ? `<span class="badge badge-live">LIVE</span>` : ""}
+      container.innerHTML = filtrati.map(g => {
+        const dataOra = [g.data, g.ora].filter(Boolean).join(" • ") || "Data da def.";
+        const hasTeams = g.casa && g.ospite;
+        const casaHighlight = g.casa && g.casa.toUpperCase().includes("JUNIOR") ? "highlight" : "";
+        const ospiteHighlight = g.ospite && g.ospite.toUpperCase().includes("JUNIOR") ? "highlight" : "";
+
+        return `
+          <div class="match-card ${g.is_junior ? "junior" : ""} ${g.is_live ? "live" : ""}">
+            <div class="card-header">
+              <span class="league-tag">${g.campionato_short || g.campionato}</span>
+              <span class="date-tag">📅 ${dataOra}</span>
+            </div>
+
+            <div class="match-body">
+              <div class="teams">
+                ${
+                  hasTeams
+                    ? `<div class="team-row ${casaHighlight}">${g.casa}</div>
+                       <div class="team-row ${ospiteHighlight}">${g.ospite}</div>`
+                    : `<div class="raw-fallback">${g.raw_text}</div>`
+                }
+              </div>
+
+              ${
+                g.score
+                  ? `<div class="score-box">
+                       <div class="score-value">${g.score}</div>
+                       <div class="score-label">Set</div>
+                     </div>`
+                  : ""
+              }
+            </div>
+
+            <div class="card-footer">
+              <div class="sets">${formatSetChips(g.parziali)}</div>
+              <div class="badges">
+                ${g.is_live ? `<span class="badge-live">● Live</span>` : ""}
+                ${g.is_junior ? `<span class="badge-junior">Junior Volley</span>` : ""}
+              </div>
+            </div>
           </div>
-        </article>
-      `).join("");
+        `;
+      }).join("");
     }
 
-    async function aggiornaDati() {
+    async function caricaDati() {
       try {
-        const res = await fetch("/api/risultati", { cache: "no-store" });
-        if (res.ok) {
-          datiCache = await res.json();
-          render();
-        }
-      } catch (e) {
-        document.getElementById("stato").textContent = "Stato: avvio o riconnessione...";
+        const res = await fetch("/api/risultati");
+        const data = await res.json();
+        document.getElementById("statoText").textContent = data.stato || "OK";
+        document.getElementById("aggText").textContent = data.ultimo_aggiornamento
+          ? `Agg.: ${data.ultimo_aggiornamento}`
+          : "In attesa primo sync...";
+        tutteLeGare = Array.isArray(data.gare) ? data.gare : [];
+        renderGare();
+      } catch (err) {
+        document.getElementById("statoText").textContent = "Offline";
       }
     }
 
-    render();
-    aggiornaDati();
-    setInterval(aggiornaDati, 20000);
+    caricaDati();
+    setInterval(caricaDati, 20000);
   </script>
 </body>
 </html>
