@@ -56,11 +56,19 @@ PAROLE_SCARTO_SQUADRA = [
     "PAL.",
     "PALESTRA",
     "VIA ",
+    "PIAZZA ",
     "TEL.",
     "ARBITRO",
+    "1° ARB",
+    "2° ARB",
     "SEGNAPUNTI",
+    "DELEGATO",
+    "COMMISSARIO",
+    "GIUDICE",
     "GIORNATA",
     "GIRONE",
+    "RISULTATO",
+    "REFERTO",
 ]
 
 
@@ -102,7 +110,7 @@ def sembra_non_squadra(pezzo: str) -> bool:
     if sembra_data_o_ora(p):
         return True
     p_up = p.upper()
-    if p_up in {"GARA", "ASD JUNIOR VOLLEY", "JUNIOR VOLLEY SASSARI"}:
+    if p_up == "GARA":
         return True
     if any(k in p_up for k in PAROLE_SCARTO_SQUADRA):
         return True
@@ -150,6 +158,9 @@ def analizza_gara(testo: str) -> dict:
     if len(squadre) < 2:
         return {}
 
+    casa = squadre[0]
+    ospite = squadre[1]
+
     is_live = any(
         k in upper
         for k in ["IN CORSO", "LIVE", "SET 1", "SET 2", "SET 3", "SET 4", "SET 5"]
@@ -161,16 +172,18 @@ def analizza_gara(testo: str) -> dict:
     else:
         stato_gara = "prossima"
 
+    is_junior = any("JUNIOR" in x.upper() for x in [casa, ospite, testo])
+
     return {
         "data": data_str,
         "ora": ora_str,
-        "casa": squadre[0],
-        "ospite": squadre[1],
+        "casa": casa,
+        "ospite": ospite,
         "score": score_str,
         "parziali": parziali_str,
         "stato_gara": stato_gara,
         "is_live": is_live,
-        "is_junior": "JUNIOR" in upper,
+        "is_junior": is_junior,
         "timestamp": estrai_timestamp(testo),
     }
 
@@ -229,12 +242,13 @@ def render_sezione_html(titolo: str, gare_sez: list) -> list:
     return out
 
 
-def costruisci_html(filtro: str = "tutte", solo_junior: bool = False) -> str:
+def costruisci_html(filtro: str = "tutte", solo_junior: bool = False, ordine: str = "giocate") -> str:
     gare_all = cache_dati.get("gare") or []
     stato = esc_html(cache_dati.get("stato") or "OK")
     agg = esc_html(cache_dati.get("ultimo_aggiornamento") or "in attesa")
 
     filtro_val = filtro if filtro in {"tutte", "64141", "64617"} else "tutte"
+    ordine_val = ordine if ordine in {"giocate", "prossime"} else "giocate"
 
     filtrate = []
     for g in gare_all:
@@ -245,8 +259,15 @@ def costruisci_html(filtro: str = "tutte", solo_junior: bool = False) -> str:
         filtrate.append(g)
 
     live_gare = [g for g in filtrate if g.get("stato_gara") == "live"]
-    prossime_gare = [g for g in filtrate if g.get("stato_gara") == "prossima"]
-    finita_gare = [g for g in filtrate if g.get("stato_gara") == "finita"]
+    prossime_gare = sorted(
+        [g for g in filtrate if g.get("stato_gara") == "prossima"],
+        key=lambda x: x.get("timestamp", float("inf")),
+    )
+    finita_gare = sorted(
+        [g for g in filtrate if g.get("stato_gara") == "finita"],
+        key=lambda x: x.get("timestamp", float("inf")),
+        reverse=True,
+    )
 
     righe = [
         "<!DOCTYPE html>",
@@ -297,10 +318,12 @@ def costruisci_html(filtro: str = "tutte", solo_junior: bool = False) -> str:
 
     jr_flag = "1" if solo_junior else "0"
     jr_toggle = "0" if solo_junior else "1"
-    curr_href = f"/?filtro={filtro_val}&junior={jr_flag}"
+    ord_toggle = "prossime" if ordine_val == "giocate" else "giocate"
+    ord_label = "Ordine: Giocate prima" if ordine_val == "giocate" else "Ordine: Prossime prima"
+    curr_href = f"/?filtro={filtro_val}&junior={jr_flag}&ordine={ordine_val}"
 
     def link_filtro(val: str) -> str:
-        return f"/?filtro={val}&junior={jr_flag}"
+        return f"/?filtro={val}&junior={jr_flag}&ordine={ordine_val}"
 
     righe.extend([
         "</head>",
@@ -318,24 +341,25 @@ def costruisci_html(filtro: str = "tutte", solo_junior: bool = False) -> str:
         f"      <a class='chip {'active' if filtro_val == 'tutte' else ''}' href='{link_filtro('tutte')}'>Tutte</a>",
         f"      <a class='chip {'active' if filtro_val == '64141' else ''}' href='{link_filtro('64141')}'>Serie D</a>",
         f"      <a class='chip {'active' if filtro_val == '64617' else ''}' href='{link_filtro('64617')}'>2ª Divisione</a>",
-        f"      <a class='chip junior-chip {'active' if solo_junior else ''}' href='/?filtro={filtro_val}&junior={jr_toggle}'>Junior Sassari</a>",
+        f"      <a class='chip junior-chip {'active' if solo_junior else ''}' href='/?filtro={filtro_val}&junior={jr_toggle}&ordine={ordine_val}'>Junior Sassari</a>",
+        f"      <a class='chip' href='/?filtro={filtro_val}&junior={jr_flag}&ordine={ord_toggle}'>{ord_label}</a>",
         "    </nav>",
     ])
+
+    prefisso = "" if filtro_val == "tutte" else ("Serie D · " if filtro_val == "64141" else "2ª Divisione · ")
 
     if not gare_all:
         righe.append("    <div class='empty-box'>Sincronizzazione in corso dai gironi FIPAV, attendi qualche secondo...</div>")
     elif not filtrate:
         righe.append("    <div class='empty-box'>Nessuna partita trovata con questo filtro.</div>")
     else:
-        if filtro_val == "tutte":
-            righe.extend(render_sezione_html("In corso / Live", live_gare))
-            righe.extend(render_sezione_html("Prossime partite", prossime_gare))
-            righe.extend(render_sezione_html("Risultati già giocati", finita_gare))
+        righe.extend(render_sezione_html(f"{prefisso}In corso / Live", live_gare))
+        if ordine_val == "giocate":
+            righe.extend(render_sezione_html(f"{prefisso}Risultati già giocati", finita_gare))
+            righe.extend(render_sezione_html(f"{prefisso}Prossime partite", prossime_gare))
         else:
-            nome_sez = "Serie D" if filtro_val == "64141" else "Seconda Divisione"
-            righe.extend(render_sezione_html(f"{nome_sez} · Live", live_gare))
-            righe.extend(render_sezione_html(f"{nome_sez} · Prossime", prossime_gare))
-            righe.extend(render_sezione_html(f"{nome_sez} · Risultati", finita_gare))
+            righe.extend(render_sezione_html(f"{prefisso}Prossime partite", prossime_gare))
+            righe.extend(render_sezione_html(f"{prefisso}Risultati già giocati", finita_gare))
 
     righe.extend([
         "  </div>",
@@ -435,7 +459,11 @@ def home():
     garantisci_scraper()
     filtro = request.args.get("filtro", "tutte")
     solo_junior = request.args.get("junior", "0") == "1"
-    return Response(costruisci_html(filtro=filtro, solo_junior=solo_junior), mimetype="text/html; charset=utf-8")
+    ordine = request.args.get("ordine", "giocate")
+    return Response(
+        costruisci_html(filtro=filtro, solo_junior=solo_junior, ordine=ordine),
+        mimetype="text/html; charset=utf-8",
+    )
 
 
 @app.route("/api/risultati")
