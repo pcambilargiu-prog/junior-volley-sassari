@@ -56,6 +56,16 @@ GIRONI = [
 
 GIRONI_MAP = {g["id"]: g for g in GIRONI}
 
+GIRONE_STYLE = {
+    "64141": ("g-seried", "#38bdf8"),
+    "64617": ("g-2div", "#c084fc"),
+    "64512": ("g-3div", "#fbbf24"),
+    "64514": ("g-u19", "#f472b6"),
+    "64646": ("g-u17", "#2dd4bf"),
+    "64530": ("g-u15", "#fb923c"),
+    "64549": ("g-u14", "#60a5fa"),
+}
+
 cache_dati = {
     "ultimo_aggiornamento": None,
     "gare": [],
@@ -146,20 +156,26 @@ MESI_IT = {
     "DIC": "12",
 }
 
-ICONA_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+ICONA_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="#f59e0b"/>
-      <stop offset="52%" stop-color="#ec4899"/>
-      <stop offset="100%" stop-color="#6366f1"/>
+      <stop offset="50%" stop-color="#ec4899"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
     </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="45%" r="55%">
+      <stop offset="0%" stop-color="#a855f7" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#090b12" stop-opacity="0"/>
+    </radialGradient>
   </defs>
-  <rect width="128" height="128" rx="28" fill="#090b12"/>
-  <rect x="6" y="6" width="116" height="116" rx="24" fill="url(#bg)" fill-opacity="0.22" stroke="url(#bg)" stroke-width="4"/>
-  <circle cx="64" cy="60" r="32" fill="none" stroke="#fde68a" stroke-width="5"/>
-  <path d="M36 46 Q64 62 92 46" fill="none" stroke="#2dd4bf" stroke-width="4.5" stroke-linecap="round"/>
-  <path d="M38 76 Q64 56 90 76" fill="none" stroke="#f472b6" stroke-width="4.5" stroke-linecap="round"/>
-  <text x="64" y="110" text-anchor="middle" font-family="Arial,sans-serif" font-size="22" font-weight="900" fill="#fef3c7">JVS</text>
+  <rect width="256" height="256" rx="56" fill="#090b12"/>
+  <circle cx="128" cy="128" r="114" fill="url(#glow)"/>
+  <circle cx="128" cy="112" r="64" fill="#121624" stroke="url(#ring)" stroke-width="8"/>
+  <path d="M72 90 Q128 122 184 90" fill="none" stroke="#38bdf8" stroke-width="7" stroke-linecap="round"/>
+  <path d="M76 142 Q128 106 180 142" fill="none" stroke="#f472b6" stroke-width="7" stroke-linecap="round"/>
+  <path d="M128 48 Q104 112 128 176" fill="none" stroke="#fbbf24" stroke-width="6" stroke-linecap="round" opacity="0.85"/>
+  <rect x="44" y="188" width="168" height="36" rx="12" fill="#1b2236" stroke="url(#ring)" stroke-width="3"/>
+  <text x="128" y="213" text-anchor="middle" font-family="Arial,sans-serif" font-size="22" font-weight="900" letter-spacing="2" fill="#fef3c7">JUNIOR SASSARI</text>
 </svg>"""
 
 
@@ -420,6 +436,8 @@ def normalizza_righe_classifica(righe_celle: list) -> list:
 
 
 def render_card_html(g: dict) -> str:
+    gid = str(g.get("girone_id") or "")
+    girone_cls, _ = GIRONE_STYLE.get(gid, ("g-seried", "#38bdf8"))
     camp = esc_html(g.get("campionato_short") or "")
     data_raw = (g.get("data") or "").strip()
     ora_raw = (g.get("ora") or "").strip()
@@ -455,7 +473,7 @@ def render_card_html(g: dict) -> str:
     score_box = f"<div class='score'>{score}</div>" if score else "<div class='score empty-score'>VS</div>"
     parz_html = f"<div class='parziali'>Parziali: {parz}</div>" if parz else ""
 
-    card_class = f"card {stato_cls}"
+    card_class = f"card {girone_cls} {stato_cls}"
     if is_junior:
         card_class += " junior"
 
@@ -565,16 +583,19 @@ def costruisci_html(
         "  <link rel='apple-touch-icon' href='/icon.svg' />",
         "  <title>Junior Volley Sassari - Risultati & Calendario</title>",
         "  <style>",
-        "    :root { --bg:#090b12; --surface:#121624; --surface-2:#1b2236; --border:rgba(255,255,255,0.13); --text:#f8fafc; --muted:#cbd5e1; --accent:#2dd4bf; --indigo:#a855f7; --amber:#f59e0b; --junior:#10b981; --live:#f43f5e; }",
+        "    :root { --bg:#090b12; --surface:#121624; --surface-2:#1b2236; --border:rgba(255,255,255,0.13); --text:#f8fafc; --muted:#cbd5e1; --junior:#10b981; --live:#f43f5e; }",
         "    * { box-sizing:border-box; margin:0; padding:0; }",
+        "    @keyframes heroShift { 0% { background-position:0% 50%; } 50% { background-position:100% 50%; } 100% { background-position:0% 50%; } }",
         "    body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; background-color:var(--bg); background-image:radial-gradient(circle at 12% 8%,rgba(245,158,11,0.22),transparent 36%),radial-gradient(circle at 88% 14%,rgba(168,85,247,0.24),transparent 38%),radial-gradient(circle at 75% 78%,rgba(45,212,191,0.18),transparent 42%),radial-gradient(circle at 22% 85%,rgba(244,63,94,0.16),transparent 40%); color:var(--text); min-height:100vh; padding:16px 14px 48px; }",
         "    .box { max-width:680px; margin:0 auto; }",
-        "    .hero { position:relative; overflow:hidden; background:linear-gradient(120deg,rgba(168,85,247,0.28) 0%,rgba(18,22,36,0.92) 46%,rgba(245,158,11,0.22) 100%); border:1px solid rgba(251,191,36,0.34); border-radius:24px 10px 24px 10px; padding:18px; margin-bottom:12px; box-shadow:0 18px 38px rgba(0,0,0,0.6); }",
-        "    .top { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px; }",
-        "    .club { display:inline-flex; align-items:center; gap:6px; font-size:11px; font-weight:800; letter-spacing:0.09em; text-transform:uppercase; color:#fde68a; background:rgba(9,11,18,0.62); border:1px solid rgba(251,191,36,0.35); padding:5px 11px; border-radius:8px; }",
-        "    .btn { display:inline-flex; align-items:center; gap:6px; background:linear-gradient(135deg,#f59e0b,#ec4899); color:#090b12; text-decoration:none; border-radius:10px; padding:8px 14px; font-size:12px; font-weight:900; text-transform:uppercase; letter-spacing:0.04em; }",
-        "    h1 { font-size:22px; font-weight:900; letter-spacing:-0.02em; margin-bottom:6px; }",
-        "    .muted { color:var(--muted); font-size:12px; line-height:1.4; }",
+        "    .hero { position:relative; overflow:hidden; background:linear-gradient(125deg,rgba(245,158,11,0.28),rgba(168,85,247,0.34),rgba(56,189,248,0.25),rgba(18,22,36,0.95)); background-size:240% 240%; animation:heroShift 11s ease infinite; border:1px solid rgba(251,191,36,0.38); border-radius:24px 10px 24px 10px; padding:18px; margin-bottom:12px; box-shadow:0 18px 38px rgba(0,0,0,0.62); }",
+        "    .top { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px; }",
+        "    .brand-row { display:flex; align-items:center; gap:12px; }",
+        "    .hero-logo { width:50px; height:50px; border-radius:14px; flex-shrink:0; box-shadow:0 6px 16px rgba(0,0,0,0.45); }",
+        "    .club { display:inline-flex; align-items:center; gap:6px; font-size:11px; font-weight:800; letter-spacing:0.09em; text-transform:uppercase; color:#fde68a; background:rgba(9,11,18,0.65); border:1px solid rgba(251,191,36,0.35); padding:4px 10px; border-radius:8px; }",
+        "    .btn { display:inline-flex; align-items:center; gap:6px; background:linear-gradient(135deg,#f59e0b,#ec4899); color:#090b12; text-decoration:none; border-radius:10px; padding:8px 14px; font-size:12px; font-weight:900; text-transform:uppercase; letter-spacing:0.04em; flex-shrink:0; }",
+        "    h1 { font-size:22px; font-weight:900; letter-spacing:-0.02em; line-height:1.15; }",
+        "    .muted { color:var(--muted); font-size:12px; line-height:1.4; margin-top:8px; }",
         "    .menu-bar { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-bottom:10px; }",
         "    .menu-item { text-align:center; text-decoration:none; color:#e2e8f0; background:rgba(18,22,36,0.9); border:1px solid var(--border); padding:10px 6px; border-radius:12px 6px 12px 6px; font-size:12px; font-weight:800; }",
         "    .menu-item.active { background:linear-gradient(135deg,#2dd4bf,#a855f7); color:#090b12; border-color:#f0abfc; }",
@@ -586,10 +607,16 @@ def costruisci_html(
         "    .sec-head { display:flex; justify-content:space-between; align-items:center; margin:18px 2px 9px; font-size:12px; font-weight:900; letter-spacing:0.07em; text-transform:uppercase; color:#fde68a; }",
         "    .sec-count { background:rgba(245,158,11,0.16); border:1px solid rgba(251,191,36,0.32); color:#fef3c7; padding:2px 9px; border-radius:999px; font-size:11px; font-weight:800; }",
         "    .sec-list { display:flex; flex-direction:column; gap:11px; }",
-        "    .card { position:relative; background:linear-gradient(145deg,rgba(27,34,54,0.95) 0%,rgba(18,22,36,0.96) 100%); border:1px solid var(--border); border-left:4px solid var(--accent); border-radius:8px 16px 16px 8px; padding:13px 14px; box-shadow:0 10px 22px rgba(0,0,0,0.45); }",
-        "    .card.st-done { border-left-color:var(--indigo); }",
-        "    .card.st-live { border-left-color:var(--live); border-color:rgba(244,63,94,0.5); background:linear-gradient(95deg,rgba(244,63,94,0.16),rgba(18,22,36,0.96) 42%); }",
-        "    .card.junior { border-color:rgba(16,185,129,0.5); border-left-color:var(--junior); }",
+        "    .card { position:relative; background:linear-gradient(145deg,rgba(27,34,54,0.95) 0%,rgba(18,22,36,0.96) 100%); border:1px solid var(--border); border-left:5px solid #38bdf8; border-radius:8px 16px 16px 8px; padding:13px 14px; box-shadow:0 10px 22px rgba(0,0,0,0.45); }",
+        "    .card.g-seried { border-left-color:#38bdf8; }",
+        "    .card.g-2div { border-left-color:#c084fc; }",
+        "    .card.g-3div { border-left-color:#fbbf24; }",
+        "    .card.g-u19 { border-left-color:#f472b6; }",
+        "    .card.g-u17 { border-left-color:#2dd4bf; }",
+        "    .card.g-u15 { border-left-color:#fb923c; }",
+        "    .card.g-u14 { border-left-color:#60a5fa; }",
+        "    .card.st-live { border-color:rgba(244,63,94,0.55); background:linear-gradient(95deg,rgba(244,63,94,0.16),rgba(18,22,36,0.96) 42%); }",
+        "    .card.junior { box-shadow:0 10px 22px rgba(0,0,0,0.45), inset 0 0 0 1px rgba(16,185,129,0.28); }",
         "    .card-top { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; flex-wrap:wrap; }",
         "    .meta-group { display:inline-flex; align-items:center; gap:8px; flex-wrap:wrap; }",
         "    .meta { font-size:12px; font-weight:700; color:#e2e8f0; }",
@@ -636,10 +663,15 @@ def costruisci_html(
         "  <div class='box'>",
         "    <section class='hero'>",
         "      <div class='top'>",
-        "        <span class='club'>Junior Volley Sassari</span>",
+        "        <div class='brand-row'>",
+        "          <img class='hero-logo' src='/icon.svg' alt='Logo Junior Volley Sassari' />",
+        "          <div>",
+        "            <span class='club'>Junior Volley Sassari</span>",
+        "            <h1>Risultati &amp; Calendario</h1>",
+        "          </div>",
+        "        </div>",
         f"        <a class='btn' href='{curr_href}'>Aggiorna</a>",
         "      </div>",
-        "      <h1>Risultati &amp; Calendario</h1>",
         f"      <div class='muted'>Stato: {stato} · Aggiornamento: {agg}</div>",
         "    </section>",
         "    <nav class='menu-bar'>",
