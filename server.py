@@ -12,7 +12,7 @@ app.config["JSON_AS_ASCII"] = False
 GIRONI = [
     {
         "id": "64141",
-        "nome": "Serie D Femminile - Girone C",
+        "nome": "Serie D Femminile",
         "short": "Serie D",
         "url": "https://public.fipavonline.it/gironi/64141",
     },
@@ -22,15 +22,44 @@ GIRONI = [
         "short": "2ª Divisione",
         "url": "https://public.fipavonline.it/gironi/64617",
     },
+    {
+        "id": "64512",
+        "nome": "Terza Divisione",
+        "short": "3ª Divisione",
+        "url": "https://public.fipavonline.it/gironi/64512",
+    },
+    {
+        "id": "64514",
+        "nome": "Under 19",
+        "short": "U19",
+        "url": "https://public.fipavonline.it/gironi/64514",
+    },
+    {
+        "id": "64646",
+        "nome": "Under 17",
+        "short": "U17",
+        "url": "https://public.fipavonline.it/gironi/64646",
+    },
+    {
+        "id": "64530",
+        "nome": "Under 15",
+        "short": "U15",
+        "url": "https://public.fipavonline.it/gironi/64530",
+    },
+    {
+        "id": "64549",
+        "nome": "Under 14",
+        "short": "U14",
+        "url": "https://public.fipavonline.it/gironi/64549",
+    },
 ]
+
+GIRONI_MAP = {g["id"]: g for g in GIRONI}
 
 cache_dati = {
     "ultimo_aggiornamento": None,
     "gare": [],
-    "classifiche": {
-        "64141": [],
-        "64617": [],
-    },
+    "classifiche": {g["id"]: [] for g in GIRONI},
     "stato": "In attesa di avvio...",
 }
 
@@ -99,6 +128,22 @@ MESI_IT = {
     "NOV": "11",
     "DIC": "12",
 }
+
+ICONA_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f59e0b"/>
+      <stop offset="52%" stop-color="#ec4899"/>
+      <stop offset="100%" stop-color="#6366f1"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="#090b12"/>
+  <rect x="6" y="6" width="116" height="116" rx="24" fill="url(#bg)" fill-opacity="0.22" stroke="url(#bg)" stroke-width="4"/>
+  <circle cx="64" cy="60" r="32" fill="none" stroke="#fde68a" stroke-width="5"/>
+  <path d="M36 46 Q64 62 92 46" fill="none" stroke="#2dd4bf" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M38 76 Q64 56 90 76" fill="none" stroke="#f472b6" stroke-width="4.5" stroke-linecap="round"/>
+  <text x="64" y="110" text-anchor="middle" font-family="Arial,sans-serif" font-size="22" font-weight="900" fill="#fef3c7">JVS</text>
+</svg>"""
 
 
 def esc_html(valore) -> str:
@@ -454,7 +499,7 @@ def costruisci_html(
     stato = esc_html(cache_dati.get("stato") or "OK")
     agg = esc_html(cache_dati.get("ultimo_aggiornamento") or "in attesa")
 
-    filtro_val = filtro if filtro in {"tutte", "64141", "64617"} else "tutte"
+    filtro_val = filtro if (filtro == "tutte" or filtro in GIRONI_MAP) else "tutte"
     sez_val = sezione if sezione in {"tutte", "giocate", "da_giocare", "classifiche"} else "tutte"
 
     filtrate = []
@@ -486,6 +531,10 @@ def costruisci_html(
         "<head>",
         "  <meta charset='UTF-8' />",
         "  <meta name='viewport' content='width=device-width, initial-scale=1.0' />",
+        "  <meta name='theme-color' content='#090b12' />",
+        "  <link rel='manifest' href='/manifest.json' />",
+        "  <link rel='icon' type='image/svg+xml' href='/icon.svg' />",
+        "  <link rel='apple-touch-icon' href='/icon.svg' />",
         "  <title>Junior Volley Sassari - Risultati & Calendario</title>",
         "  <style>",
         "    :root { --bg:#090b12; --surface:#121624; --surface-2:#1b2236; --border:rgba(255,255,255,0.13); --text:#f8fafc; --muted:#cbd5e1; --accent:#2dd4bf; --indigo:#a855f7; --amber:#f59e0b; --junior:#10b981; --live:#f43f5e; }",
@@ -540,7 +589,8 @@ def costruisci_html(
         "  </style>",
     ]
 
-    if not gare_all and not classifiche.get("64141") and not classifiche.get("64617"):
+    ha_dati = bool(gare_all) or any(bool(v) for v in classifiche.values())
+    if not ha_dati:
         righe.append("  <meta http-equiv='refresh' content='5' />")
 
     jr_flag = "1" if solo_junior else "0"
@@ -572,20 +622,27 @@ def costruisci_html(
         "    </nav>",
         "    <nav class='chips'>",
         f"      <a class='chip {'active' if filtro_val == 'tutte' else ''}' href='{mk_url(f_v='tutte')}'>Tutti i gironi</a>",
-        f"      <a class='chip {'active' if filtro_val == '64141' else ''}' href='{mk_url(f_v='64141')}'>Serie D</a>",
-        f"      <a class='chip {'active' if filtro_val == '64617' else ''}' href='{mk_url(f_v='64617')}'>2ª Divisione</a>",
+    ])
+
+    for g in GIRONI:
+        gid = g["id"]
+        g_short = esc_html(g["short"])
+        act_cls = "active" if filtro_val == gid else ""
+        righe.append(f"      <a class='chip {act_cls}' href='{mk_url(f_v=gid)}'>{g_short}</a>")
+
+    righe.extend([
         f"      <a class='chip live-chip {'active' if solo_live else ''}' href='{mk_url(l_v=live_toggle)}'>● Live</a>",
         f"      <a class='chip junior-chip {'active' if solo_junior else ''}' href='{mk_url(j_v=jr_toggle)}'>Junior Sassari</a>",
         "    </nav>",
     ])
 
     if sez_val == "classifiche":
-        if filtro_val in {"tutte", "64141"}:
-            righe.extend(render_classifica_html("Classifica · Serie D", classifiche.get("64141") or []))
-        if filtro_val in {"tutte", "64617"}:
-            righe.extend(render_classifica_html("Classifica · 2ª Divisione", classifiche.get("64617") or []))
+        gironi_da_mostrare = GIRONI if filtro_val == "tutte" else [GIRONI_MAP[filtro_val]]
+        for g in gironi_da_mostrare:
+            gid = g["id"]
+            righe.extend(render_classifica_html(f"Classifica · {g['short']}", classifiche.get(gid) or []))
     elif not gare_all:
-        righe.append("    <div class='empty-box'>Sincronizzazione in corso dai gironi FIPAV, attendi qualche secondo...</div>")
+        righe.append("    <div class='empty-box'>Sincronizzazione in corso dai 7 gironi FIPAV, attendi qualche secondo...</div>")
     elif not filtrate:
         msg_vuoto = (
             "Nessuna partita live in questo momento."
@@ -642,7 +699,7 @@ def estrai_dati_fipav():
     cache_dati["stato"] = "Sincronizzazione in corso..."
     while True:
         nuove_gare = []
-        nuove_classifiche = {"64141": [], "64617": []}
+        nuove_classifiche = {g["id"]: [] for g in GIRONI}
         viste = set()
         browser = None
         try:
@@ -660,7 +717,7 @@ def estrai_dati_fipav():
                 for girone in GIRONI:
                     try:
                         page.goto(girone["url"], wait_until="domcontentloaded", timeout=35000)
-                        page.wait_for_timeout(4000)
+                        page.wait_for_timeout(3500)
                         righe = raccogli_righe_pagina(page)
 
                         celle_tab = raccogli_celle_tabelle(page)
@@ -759,6 +816,32 @@ def garantisci_scraper():
         if not _avviato:
             _avviato = True
             threading.Thread(target=estrai_dati_fipav, daemon=True).start()
+
+
+@app.route("/icon.svg")
+def icon_svg():
+    return Response(ICONA_SVG, mimetype="image/svg+xml")
+
+
+@app.route("/manifest.json")
+def manifest_json():
+    manifest = {
+        "name": "Junior Volley Sassari",
+        "short_name": "Junior Sassari",
+        "start_url": "/",
+        "display": "standalone",
+        "background_color": "#090b12",
+        "theme_color": "#090b12",
+        "icons": [
+            {
+                "src": "/icon.svg",
+                "sizes": "any",
+                "type": "image/svg+xml",
+                "purpose": "any maskable",
+            }
+        ],
+    }
+    return jsonify(manifest)
 
 
 @app.route("/")
