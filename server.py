@@ -10,7 +10,7 @@ app = Flask(__name__)
 app.config["JSON_AS_ASCII"] = False
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-LOGO_FILENAME = "Logo.jpg"
+LOGO_FILENAME = "logo.jpg"
 
 GIRONI = [
     {
@@ -566,8 +566,8 @@ def costruisci_html(
         "  <meta name='viewport' content='width=device-width, initial-scale=1.0' />",
         "  <meta name='theme-color' content='#090b12' />",
         "  <link rel='manifest' href='/manifest.json' />",
-        "  <link rel='icon' type='image/jpeg' href='/Logo.jpg' />",
-        "  <link rel='apple-touch-icon' href='/Logo.jpg' />",
+        "  <link rel='icon' type='image/jpeg' href='/logo.jpg' />",
+        "  <link rel='apple-touch-icon' href='/logo.jpg' />",
         "  <title>Junior Volley Sassari - Risultati & Calendario</title>",
         "  <style>",
         "    :root { --bg:#090b12; --surface:#121624; --surface-2:#1b2236; --border:rgba(255,255,255,0.13); --text:#f8fafc; --muted:#cbd5e1; --junior:#10b981; --live:#f43f5e; }",
@@ -578,7 +578,7 @@ def costruisci_html(
         "    .hero { position:relative; overflow:hidden; background:linear-gradient(125deg,rgba(245,158,11,0.28),rgba(168,85,247,0.34),rgba(56,189,248,0.25),rgba(18,22,36,0.95)); background-size:240% 240%; animation:heroShift 11s ease infinite; border:1px solid rgba(251,191,36,0.38); border-radius:24px 10px 24px 10px; padding:18px; margin-bottom:12px; box-shadow:0 18px 38px rgba(0,0,0,0.62); }",
         "    .top { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px; }",
         "    .brand-row { display:flex; align-items:center; gap:12px; }",
-        "    .hero-logo { width:54px; height:54px; object-fit:cover; border-radius:50%; border:2px solid #fde68a; background:#ffffff; flex-shrink:0; box-shadow:0 6px 16px rgba(0,0,0,0.45); }",
+        "    .hero-logo { width:56px; height:56px; object-fit:cover; border-radius:50%; border:2px solid #fde68a; background:#ffffff; flex-shrink:0; box-shadow:0 6px 16px rgba(0,0,0,0.45); }",
         "    .club { display:inline-flex; align-items:center; gap:6px; font-size:11px; font-weight:800; letter-spacing:0.09em; text-transform:uppercase; color:#fde68a; background:rgba(9,11,18,0.65); border:1px solid rgba(251,191,36,0.35); padding:4px 10px; border-radius:8px; }",
         "    .btn { display:inline-flex; align-items:center; gap:6px; background:linear-gradient(135deg,#f59e0b,#ec4899); color:#090b12; text-decoration:none; border-radius:10px; padding:8px 14px; font-size:12px; font-weight:900; text-transform:uppercase; letter-spacing:0.04em; flex-shrink:0; }",
         "    h1 { font-size:22px; font-weight:900; letter-spacing:-0.02em; line-height:1.15; margin-top:4px; }",
@@ -651,7 +651,7 @@ def costruisci_html(
         "    <section class='hero'>",
         "      <div class='top'>",
         "        <div class='brand-row'>",
-        "          <img class='hero-logo' src='/Logo.jpg' alt='Logo Junior Volley Sassari' />",
+        "          <img class='hero-logo' src='/logo.jpg' alt='Logo Junior Volley Sassari' />",
         "          <div>",
         "            <span class='club'>Junior Volley Sassari</span>",
         "            <h1>Risultati &amp; Calendario</h1>",
@@ -865,8 +865,8 @@ def garantisci_scraper():
             threading.Thread(target=estrai_dati_fipav, daemon=True).start()
 
 
-@app.route("/Logo.jpg")
 @app.route("/logo.jpg")
+@app.route("/Logo.jpg")
 def logo_jpg():
     percorso = os.path.join(BASE_DIR, LOGO_FILENAME)
     if os.path.isfile(percorso):
@@ -893,13 +893,13 @@ def manifest_json():
         "theme_color": "#090b12",
         "icons": [
             {
-                "src": "/Logo.jpg",
+                "src": "/logo.jpg",
                 "sizes": "192x192",
                 "type": "image/jpeg",
                 "purpose": "any maskable",
             },
             {
-                "src": "/Logo.jpg",
+                "src": "/logo.jpg",
                 "sizes": "512x512",
                 "type": "image/jpeg",
                 "purpose": "any maskable",
