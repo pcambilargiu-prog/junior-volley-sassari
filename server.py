@@ -1,6 +1,9 @@
+import io
 import os
 import re
 import time
+import zlib
+import struct
 import threading
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -17,6 +20,35 @@ TZ_ROMA = ZoneInfo("Europe/Rome")
 
 def ora_italia() -> datetime:
     return datetime.now(TZ_ROMA)
+
+
+def crea_png_fallback(size: int = 192) -> bytes:
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        crc = zlib.crc32(tag + data) & 0xFFFFFFFF
+        return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", crc)
+
+    ihdr = struct.pack("!IIBBBBB", size, size, 8, 2, 0, 0, 0)
+    raw = bytearray()
+    for y in range(size):
+        raw.append(0)
+        for x in range(size):
+            nx = (x - size / 2) / (size / 2)
+            ny = (y - size / 2) / (size / 2)
+            dist = (nx * nx + ny * ny) ** 0.5
+            if 0.68 <= dist <= 0.86:
+                raw.extend((56, 189, 248))
+            elif dist < 0.68:
+                raw.extend((18, 22, 36))
+            else:
+                raw.extend((9, 11, 18))
+
+    idat = zlib.compress(bytes(raw), level=6)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", ihdr)
+        + chunk(b"IDAT", idat)
+        + chunk(b"IEND", b"")
+    )
 
 
 GIRONI = [
@@ -734,7 +766,7 @@ def costruisci_html(
         "    <script>",
         "      if ('serviceWorker' in navigator) {",
         "        window.addEventListener('load', () => {",
-        "          navigator.serviceWorker.register('/sw.js').catch(() => {});",
+        "          navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(() => {});",
         "        });",
         "      }",
         "    </script>",
@@ -904,6 +936,14 @@ def logo_jpg():
     return Response(ICONA_SVG, mimetype="image/svg+xml")
 
 
+@app.route("/logo.png")
+def logo_png():
+    percorso_jpg = os.path.join(BASE_DIR, LOGO_FILENAME)
+    if os.path.isfile(percorso_jpg):
+        return send_from_directory(BASE_DIR, LOGO_FILENAME, mimetype="image/jpeg")
+    return Response(crea_png_fallback(192), mimetype="image/png")
+
+
 @app.route("/icon.svg")
 def icon_svg():
     percorso = os.path.join(BASE_DIR, LOGO_FILENAME)
@@ -931,15 +971,15 @@ def manifest_json():
         "theme_color": "#090b12",
         "icons": [
             {
-                "src": "/logo.jpg",
+                "src": "/logo.png",
                 "sizes": "192x192",
-                "type": "image/jpeg",
+                "type": "image/png",
                 "purpose": "any maskable",
             },
             {
-                "src": "/logo.jpg",
+                "src": "/logo.png",
                 "sizes": "512x512",
-                "type": "image/jpeg",
+                "type": "image/png",
                 "purpose": "any maskable",
             },
         ],
