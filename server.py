@@ -140,13 +140,11 @@ def estrai_data_testuale(testo: str) -> str:
 
 
 def estrai_ora_testuale(testo: str) -> str:
-    # Cerca prima eventuali ore esplicite o separatori tipo "19:30" / "19.30" / "09:00"
     candidati = re.findall(r"(?<!\d)(\d{1,2})[:.](\d{2})(?!\d)", testo)
     for h_s, m_s in candidati:
         h = int(h_s)
         m = int(m_s)
         if 0 <= h <= 23 and 0 <= m <= 59:
-            # Evita punteggi tipo 03:00 o 25:18 (qui m e' 00..59, ma 25 non e' un'ora valida)
             if h >= 6 or m in {0, 15, 30, 45}:
                 return f"{h:02d}:{m:02d}"
     return ""
@@ -308,23 +306,19 @@ def analizza_gara(testo: str, data_fallback: str = "", ora_fallback: str = "") -
     }
 
 
-def estrai_classifica_da_testo(righe_testo: list) -> list:
+def normalizza_righe_classifica(righe_celle: list) -> list:
     righe_classifica = []
     viste_sq = set()
-    for riga in righe_testo:
-        testo = pulisci_testo(riga)
-        if not testo or len(testo) < 5 or len(testo) > 320:
+    for celle in righe_celle:
+        if not isinstance(celle, list):
             continue
-        up = testo.upper()
-        if any(k in up for k in ["ARBITRO", "PARZIALI", "GARA ", "IMPIANTO", "PALESTRA", "SETTORE", "COMITATO"]):
+        parti = [pulisci_testo(c) for c in celle if pulisci_testo(c)]
+        if len(parti) < 2:
             continue
-        parti = [pulisci_testo(p) for p in re.split(r"\s+\|\s+|\s{2,}|\t|\s-\s", testo) if pulisci_testo(p)]
-        if len(parti) < 2:
-            # Prova anche a separare nome squadra e numeri finali sulla stessa riga
-            m_tail = re.match(r"^(.{3,}?)\s+(-?\d{1,3}(?:\s+-?\d{1,3}){1,8})$", testo)
-            if m_tail:
-                parti = [m_tail.group(1)] + m_tail.group(2).split()
-        if len(parti) < 2:
+        joined_up = " ".join(parti).upper()
+        if any(k in joined_up for k in ["ARBITRO", "PARZIALI", "GARA ", "IMPIANTO", "PALESTRA", "SETTORE", "COMITATO"]):
+            continue
+        if all(re.fullmatch(r"[A-ZÀÈÉÌÒÙ°.#\s]+", p.upper()) and len(p) <= 12 for p in parti):
             continue
 
         numeri = []
@@ -353,7 +347,7 @@ def estrai_classifica_da_testo(righe_testo: list) -> list:
                 "perse": numeri[3] if len(numeri) > 3 else "-",
                 "is_junior": "JUNIOR" in chiave,
             })
-    return righe_classifica[:20]
+    return righe_classifica[:24]
 
 
 def render_card_html(g: dict) -> str:
@@ -628,6 +622,19 @@ def raccogli_righe_pagina(page) -> list:
     }""")
 
 
+def raccogli_celle_tabelle(page) -> list:
+    return page.evaluate("""() => {
+        const rows = [];
+        for (const tr of document.querySelectorAll('table tr')) {
+            const cells = Array.from(tr.querySelectorAll('th, td')).map(c => c.innerText ? c.innerText.trim() : '');
+            if (cells.length >= 2) {
+                rows.push(cells);
+            }
+        }
+        return rows;
+    }""")
+
+
 def estrai_dati_fipav():
     global cache_dati
     cache_dati["stato"] = "Sincronizzazione in corso..."
@@ -653,18 +660,31 @@ def estrai_dati_fipav():
                         page.goto(girone["url"], wait_until="domcontentloaded", timeout=35000)
                         page.wait_for_timeout(4000)
                         righe = raccogli_righe_pagina(page)
-                        classif = estrai_classifica_da_testo(righe)
+
+                        celle_tab = raccogli_celle_tabelle(page)
+                        classif = normalizza_righe_classifica(celle_tab)
+                        if not classif:
+                            classif = normalizza_righe_classifica([r.split(" | ") for r in righe])
 
                         if not classif:
-                            # Prova a cliccare su un eventuale tab o link "Classifica"
-                            try:
-                                tab_cl = page.locator("text=/classifica/i").first
-                                if tab_cl.count() > 0:
-                                    tab_cl.click(timeout=3000)
-                                    page.wait_for_timeout(2000)
-                                    classif = estrai_classifica_da_testo(raccogli_righe_pagina(page))
-                            except Exception:
-                                pass
+                            for loc in [
+                                page.get_by_role("tab", name=re.compile("classifica", re.I)).first,
+                                page.get_by_role("link", name=re.compile("classifica", re.I)).first,
+                                page.get_by_text(re.compile("classifica", re.I)).first,
+                            ]:
+                                try:
+                                    if loc.count() > 0:
+                                        loc.click(timeout=2500)
+                                        page.wait_for_timeout(2000)
+                                        celle_tab_2 = raccogli_celle_tabelle(page)
+                                        classif = normalizza_righe_classifica(celle_tab_2)
+                                        if not classif:
+                                            righe_2 = raccogli_righe_pagina(page)
+                                            classif = normalizza_righe_classifica([r.split(" | ") for r in righe_2])
+                                        if classif:
+                                            break
+                                except Exception:
+                                    continue
 
                         nuove_classifiche[girone["id"]] = classif
 
