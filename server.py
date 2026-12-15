@@ -71,6 +71,21 @@ PAROLE_SCARTO_SQUADRA = [
     "REFERTO",
 ]
 
+MESI_IT = {
+    "GEN": "01",
+    "FEB": "02",
+    "MAR": "03",
+    "APR": "04",
+    "MAG": "05",
+    "GIU": "06",
+    "LUG": "07",
+    "AGO": "08",
+    "SET": "09",
+    "OTT": "10",
+    "NOV": "11",
+    "DIC": "12",
+}
+
 
 def esc_html(valore) -> str:
     s = str(valore or "")
@@ -86,13 +101,35 @@ def pulisci_testo(valore) -> str:
     return re.sub(r"\s+", " ", str(valore or "")).strip()
 
 
+def estrai_data_testuale(testo: str) -> str:
+    m_num = re.search(r"\b(\d{1,2})/(\d{1,2})/(\d{2,4})\b", testo)
+    if m_num:
+        g = int(m_num.group(1))
+        m = int(m_num.group(2))
+        a = int(m_num.group(3))
+        if a < 100:
+            a += 2000
+        return f"{g:02d}/{m:02d}/{a:04d}"
+
+    m_mese = re.search(
+        r"\b(\d{1,2})\s+(GEN|FEB|MAR|APR|MAG|GIU|LUG|AGO|SET|OTT|NOV|DIC)[A-Z]*\b",
+        testo.upper(),
+    )
+    if m_mese:
+        g = int(m_mese.group(1))
+        m_str = MESI_IT.get(m_mese.group(2), "01")
+        return f"{g:02d}/{m_str}/2026"
+
+    return ""
+
+
 def sembra_data_o_ora(pezzo: str) -> bool:
     p = pulisci_testo(pezzo).upper()
     if not p:
         return True
     if re.match(r"^(LUN|MAR|MER|GIO|VEN|SAB|DOM)\b", p):
         return True
-    if re.search(r"\b\d{1,2}/\d{1,2}(?:/\d{2,4})?\b", p):
+    if estrai_data_testuale(p):
         return True
     if re.fullmatch(r"\d{1,2}[:.]\d{2}", p):
         return True
@@ -118,14 +155,13 @@ def sembra_non_squadra(pezzo: str) -> bool:
 
 
 def estrai_timestamp(testo: str) -> float:
-    m_data = re.search(r"\b(\d{1,2})/(\d{1,2})/(\d{2,4})\b", testo)
-    if not m_data:
+    data_norm = estrai_data_testuale(testo)
+    if not data_norm:
         return float("inf")
-    giorno = int(m_data.group(1))
-    mese = int(m_data.group(2))
-    anno = int(m_data.group(3))
-    if anno < 100:
-        anno += 2000
+    parti_d = data_norm.split("/")
+    giorno = int(parti_d[0])
+    mese = int(parti_d[1])
+    anno = int(parti_d[2])
     m_ora = re.search(r"\b(\d{1,2})[:.](\d{2})\b", testo)
     ora = int(m_ora.group(1)) if m_ora else 0
     minuti = int(m_ora.group(2)) if m_ora else 0
@@ -140,8 +176,7 @@ def analizza_gara(testo: str) -> dict:
     if any(b in upper for b in PAROLE_SCARTO_RIGA):
         return {}
 
-    m_data = re.search(r"\b(\d{1,2}/\d{1,2}/\d{2,4})\b", testo)
-    data_str = m_data.group(1) if m_data else ""
+    data_str = estrai_data_testuale(testo)
 
     m_ora = re.search(r"\b(\d{1,2}[:.]\d{2})\b", testo)
     ora_str = m_ora.group(1).replace(".", ":") if m_ora else ""
@@ -190,8 +225,18 @@ def analizza_gara(testo: str) -> dict:
 
 def render_card_html(g: dict) -> str:
     camp = esc_html(g.get("campionato_short") or "")
-    data = esc_html(g.get("data") or "")
-    ora = esc_html(g.get("ora") or "")
+    data_raw = (g.get("data") or "").strip()
+    ora_raw = (g.get("ora") or "").strip()
+    stato_gara = g.get("stato_gara") or "prossima"
+
+    if data_raw:
+        data_label = esc_html(data_raw)
+    elif stato_gara == "prossima":
+        data_label = "Data da definire"
+    else:
+        data_label = "Data n/d"
+
+    ora_label = esc_html(ora_raw) if ora_raw else ""
     casa = esc_html(g.get("casa") or "")
     ospite = esc_html(g.get("ospite") or "")
     score = esc_html(g.get("score") or "")
@@ -199,15 +244,17 @@ def render_card_html(g: dict) -> str:
     is_live = bool(g.get("is_live"))
     is_junior = bool(g.get("is_junior"))
 
-    meta_parti = [p for p in [camp, data, ora] if p]
-    meta_str = " · ".join(meta_parti) if meta_parti else "Data da definire"
+    meta_parti = [p for p in [camp, data_label, ora_label] if p]
+    meta_str = " · ".join(meta_parti)
 
-    badge_live = "<span class='badge live'>LIVE</span>" if is_live else ""
+    badge_live = "<span class='badge live'>● LIVE</span>" if is_live else ""
     badge_junior = "<span class='badge junior'>Junior Sassari</span>" if is_junior else ""
-    score_box = f"<div class='score'>{score}</div>" if score else "<div class='score empty-score'>vs</div>"
+    score_box = f"<div class='score'>{score}</div>" if score else "<div class='score empty-score'>VS</div>"
     parz_html = f"<div class='parziali'>Parziali: {parz}</div>" if parz else ""
 
-    card_class = "card junior" if is_junior else "card"
+    card_class = "card"
+    if is_junior:
+        card_class += " junior"
     if is_live:
         card_class += " live"
 
@@ -219,8 +266,8 @@ def render_card_html(g: dict) -> str:
         f"  </div>"
         f"  <div class='match-row'>"
         f"    <div class='teams'>"
-        f"      <div class='team'>{casa}</div>"
-        f"      <div class='team'>{ospite}</div>"
+        f"      <div class='team'><span class='dot'></span><span>{casa}</span></div>"
+        f"      <div class='team'><span class='dot osp'></span><span>{ospite}</span></div>"
         f"    </div>"
         f"    {score_box}"
         f"  </div>"
@@ -242,7 +289,12 @@ def render_sezione_html(titolo: str, gare_sez: list) -> list:
     return out
 
 
-def costruisci_html(filtro: str = "tutte", solo_junior: bool = False, ordine: str = "giocate") -> str:
+def costruisci_html(
+    filtro: str = "tutte",
+    solo_junior: bool = False,
+    ordine: str = "giocate",
+    solo_live: bool = False,
+) -> str:
     gare_all = cache_dati.get("gare") or []
     stato = esc_html(cache_dati.get("stato") or "OK")
     agg = esc_html(cache_dati.get("ultimo_aggiornamento") or "in attesa")
@@ -255,6 +307,8 @@ def costruisci_html(filtro: str = "tutte", solo_junior: bool = False, ordine: st
         if solo_junior and not g.get("is_junior"):
             continue
         if filtro_val != "tutte" and str(g.get("girone_id")) != filtro_val:
+            continue
+        if solo_live and not g.get("is_live"):
             continue
         filtrate.append(g)
 
@@ -277,39 +331,42 @@ def costruisci_html(filtro: str = "tutte", solo_junior: bool = False, ordine: st
         "  <meta name='viewport' content='width=device-width, initial-scale=1.0' />",
         "  <title>Junior Volley Sassari - Risultati & Calendario</title>",
         "  <style>",
-        "    :root { --bg:#090d16; --surface:#111827; --surface-2:#192234; --border:rgba(255,255,255,0.09); --text:#f3f4f6; --muted:#9ca3af; --accent:#2563eb; --junior:#10b981; --live:#ef4444; }",
+        "    :root { --bg:#070b14; --surface:#101828; --surface-2:#172238; --border:rgba(148,163,184,0.16); --text:#f8fafc; --muted:#94a3b8; --accent:#3b82f6; --accent-2:#06b6d4; --junior:#10b981; --live:#ef4444; }",
         "    * { box-sizing:border-box; margin:0; padding:0; }",
-        "    body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; background:radial-gradient(circle at top,#142038 0%,var(--bg) 58%); color:var(--text); min-height:100vh; padding:16px 14px 42px; }",
+        "    body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; background:radial-gradient(circle at 50% -10%,rgba(59,130,246,0.28),transparent 48%),radial-gradient(circle at 90% 10%,rgba(6,182,212,0.14),transparent 40%),var(--bg); color:var(--text); min-height:100vh; padding:16px 14px 48px; }",
         "    .box { max-width:680px; margin:0 auto; }",
-        "    .hero { background:linear-gradient(135deg,#172554 0%,#0f172a 75%); border:1px solid rgba(96,165,250,0.24); border-radius:20px; padding:16px; margin-bottom:14px; }",
-        "    .top { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:8px; }",
-        "    .club { font-size:11px; font-weight:700; letter-spacing:0.06em; text-transform:uppercase; color:#93c5fd; }",
-        "    .btn { display:inline-block; background:var(--accent); color:#fff; text-decoration:none; border-radius:10px; padding:8px 13px; font-size:13px; font-weight:700; }",
-        "    h1 { font-size:21px; font-weight:800; margin-bottom:6px; }",
-        "    .muted { color:var(--muted); font-size:12px; }",
+        "    .hero { position:relative; overflow:hidden; background:linear-gradient(135deg,rgba(30,64,175,0.65) 0%,rgba(15,23,42,0.95) 65%,rgba(8,145,178,0.25) 100%); border:1px solid rgba(96,165,250,0.35); border-radius:22px; padding:18px; margin-bottom:14px; box-shadow:0 16px 36px rgba(2,6,23,0.55); }",
+        "    .top { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px; }",
+        "    .club { display:inline-flex; align-items:center; gap:6px; font-size:11px; font-weight:800; letter-spacing:0.08em; text-transform:uppercase; color:#bae6fd; background:rgba(15,23,42,0.55); border:1px solid rgba(186,230,253,0.25); padding:5px 10px; border-radius:999px; }",
+        "    .btn { display:inline-flex; align-items:center; gap:6px; background:linear-gradient(135deg,#3b82f6,#2563eb); color:#fff; text-decoration:none; border-radius:12px; padding:8px 14px; font-size:13px; font-weight:700; box-shadow:0 6px 16px rgba(37,99,235,0.4); }",
+        "    h1 { font-size:22px; font-weight:800; letter-spacing:-0.02em; margin-bottom:6px; }",
+        "    .muted { color:var(--muted); font-size:12px; line-height:1.4; }",
         "    .chips { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }",
-        "    .chip { display:inline-block; text-decoration:none; color:#cbd5e1; background:var(--surface); border:1px solid var(--border); padding:8px 12px; border-radius:999px; font-size:12px; font-weight:700; }",
-        "    .chip.active { background:var(--accent); color:#fff; border-color:var(--accent); }",
-        "    .chip.junior-chip.active { background:var(--junior); color:#052e16; border-color:var(--junior); }",
-        "    .sec-head { display:flex; justify-content:space-between; align-items:center; margin:16px 0 8px; font-size:13px; font-weight:800; letter-spacing:0.04em; text-transform:uppercase; color:#cbd5e1; }",
-        "    .sec-count { background:var(--surface-2); color:#e5e7eb; padding:2px 8px; border-radius:999px; font-size:11px; }",
+        "    .chip { display:inline-flex; align-items:center; gap:6px; text-decoration:none; color:#cbd5e1; background:rgba(16,24,40,0.9); border:1px solid var(--border); padding:8px 13px; border-radius:999px; font-size:12px; font-weight:700; transition:all 0.15s ease; }",
+        "    .chip.active { background:linear-gradient(135deg,#3b82f6,#2563eb); color:#fff; border-color:rgba(147,197,253,0.5); box-shadow:0 4px 12px rgba(37,99,235,0.35); }",
+        "    .chip.live-chip.active { background:linear-gradient(135deg,#ef4444,#dc2626); color:#fff; border-color:rgba(252,165,165,0.6); box-shadow:0 4px 14px rgba(239,68,68,0.4); }",
+        "    .chip.junior-chip.active { background:linear-gradient(135deg,#10b981,#059669); color:#ecfdf5; border-color:rgba(110,231,183,0.5); box-shadow:0 4px 12px rgba(16,185,129,0.3); }",
+        "    .sec-head { display:flex; justify-content:space-between; align-items:center; margin:18px 2px 9px; font-size:12px; font-weight:800; letter-spacing:0.06em; text-transform:uppercase; color:#93c5fd; }",
+        "    .sec-count { background:rgba(59,130,246,0.18); border:1px solid rgba(147,197,253,0.25); color:#e0f2fe; padding:2px 9px; border-radius:999px; font-size:11px; font-weight:800; }",
         "    .sec-list { display:flex; flex-direction:column; gap:10px; }",
-        "    .card { background:var(--surface); border:1px solid var(--border); border-radius:15px; padding:13px; }",
-        "    .card.junior { border-color:rgba(16,185,129,0.36); }",
-        "    .card.live { border-color:rgba(239,68,68,0.55); background:linear-gradient(180deg,rgba(239,68,68,0.08) 0%,var(--surface) 50%); }",
-        "    .card-top { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; }",
-        "    .meta { font-size:12px; color:var(--muted); }",
-        "    .badges { display:flex; gap:5px; flex-wrap:wrap; }",
-        "    .badge { font-size:10px; font-weight:800; padding:3px 7px; border-radius:999px; text-transform:uppercase; }",
-        "    .badge.live { background:rgba(239,68,68,0.2); color:#fca5a5; }",
-        "    .badge.junior { background:rgba(16,185,129,0.18); color:#6ee7b7; }",
-        "    .match-row { display:flex; justify-content:space-between; align-items:center; gap:10px; }",
-        "    .teams { display:flex; flex-direction:column; gap:4px; flex:1; min-width:0; }",
-        "    .team { font-size:14px; font-weight:700; line-height:1.25; }",
-        "    .score { min-width:58px; text-align:center; font-size:16px; font-weight:800; padding:7px 10px; border-radius:11px; background:var(--surface-2); border:1px solid var(--border); }",
-        "    .empty-score { font-size:12px; color:var(--muted); font-weight:700; }",
-        "    .parziali { margin-top:8px; padding-top:7px; border-top:1px solid var(--border); font-size:12px; color:var(--muted); }",
-        "    .empty-box { background:var(--surface); border:1px dashed var(--border); border-radius:15px; padding:24px 16px; text-align:center; color:var(--muted); font-size:13px; margin-top:10px; }",
+        "    .card { background:linear-gradient(180deg,rgba(23,34,56,0.95) 0%,rgba(16,24,40,0.98) 100%); border:1px solid var(--border); border-radius:16px; padding:14px; box-shadow:0 8px 20px rgba(2,6,23,0.35); }",
+        "    .card.junior { border-color:rgba(16,185,129,0.45); box-shadow:0 8px 22px rgba(16,185,129,0.1); }",
+        "    .card.live { border-color:rgba(239,68,68,0.65); background:linear-gradient(160deg,rgba(239,68,68,0.16) 0%,rgba(16,24,40,0.98) 55%); }",
+        "    .card-top { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; flex-wrap:wrap; }",
+        "    .meta { font-size:12px; font-weight:600; color:#cbd5e1; }",
+        "    .badges { display:flex; gap:6px; flex-wrap:wrap; }",
+        "    .badge { font-size:10px; font-weight:800; padding:3px 8px; border-radius:999px; text-transform:uppercase; letter-spacing:0.04em; }",
+        "    .badge.live { background:rgba(239,68,68,0.24); color:#fecaca; border:1px solid rgba(248,113,113,0.45); }",
+        "    .badge.junior { background:rgba(16,185,129,0.2); color:#6ee7b7; border:1px solid rgba(52,211,153,0.35); }",
+        "    .match-row { display:flex; justify-content:space-between; align-items:center; gap:12px; }",
+        "    .teams { display:flex; flex-direction:column; gap:6px; flex:1; min-width:0; }",
+        "    .team { display:flex; align-items:center; gap:8px; font-size:14px; font-weight:700; line-height:1.25; color:#f8fafc; }",
+        "    .dot { width:7px; height:7px; border-radius:999px; background:var(--accent-2); flex-shrink:0; }",
+        "    .dot.osp { background:#94a3b8; }",
+        "    .score { min-width:62px; text-align:center; font-size:17px; font-weight:800; padding:8px 11px; border-radius:12px; background:linear-gradient(135deg,rgba(59,130,246,0.22),rgba(15,23,42,0.9)); border:1px solid rgba(147,197,253,0.3); color:#fff; }",
+        "    .empty-score { font-size:11px; letter-spacing:0.06em; color:var(--muted); background:rgba(30,41,59,0.65); border-color:var(--border); }",
+        "    .parziali { margin-top:10px; padding-top:8px; border-top:1px solid rgba(148,163,184,0.12); font-size:12px; color:#93c5fd; }",
+        "    .empty-box { background:rgba(16,24,40,0.85); border:1px dashed rgba(148,163,184,0.25); border-radius:16px; padding:26px 16px; text-align:center; color:var(--muted); font-size:13px; margin-top:12px; }",
         "  </style>",
     ]
 
@@ -318,12 +375,14 @@ def costruisci_html(filtro: str = "tutte", solo_junior: bool = False, ordine: st
 
     jr_flag = "1" if solo_junior else "0"
     jr_toggle = "0" if solo_junior else "1"
+    live_flag = "1" if solo_live else "0"
+    live_toggle = "0" if solo_live else "1"
     ord_toggle = "prossime" if ordine_val == "giocate" else "giocate"
-    ord_label = "Ordine: Giocate prima" if ordine_val == "giocate" else "Ordine: Prossime prima"
-    curr_href = f"/?filtro={filtro_val}&junior={jr_flag}&ordine={ordine_val}"
+    ord_label = "Giocate prima" if ordine_val == "giocate" else "Prossime prima"
+    curr_href = f"/?filtro={filtro_val}&junior={jr_flag}&ordine={ordine_val}&live={live_flag}"
 
     def link_filtro(val: str) -> str:
-        return f"/?filtro={val}&junior={jr_flag}&ordine={ordine_val}"
+        return f"/?filtro={val}&junior={jr_flag}&ordine={ordine_val}&live={live_flag}"
 
     righe.extend([
         "</head>",
@@ -338,11 +397,12 @@ def costruisci_html(filtro: str = "tutte", solo_junior: bool = False, ordine: st
         f"      <div class='muted'>Stato: {stato} · Aggiornamento: {agg}</div>",
         "    </section>",
         "    <nav class='chips'>",
-        f"      <a class='chip {'active' if filtro_val == 'tutte' else ''}' href='{link_filtro('tutte')}'>Tutte</a>",
+        f"      <a class='chip {'active' if (filtro_val == 'tutte' and not solo_live) else ''}' href='{link_filtro('tutte')}'>Tutte</a>",
         f"      <a class='chip {'active' if filtro_val == '64141' else ''}' href='{link_filtro('64141')}'>Serie D</a>",
         f"      <a class='chip {'active' if filtro_val == '64617' else ''}' href='{link_filtro('64617')}'>2ª Divisione</a>",
-        f"      <a class='chip junior-chip {'active' if solo_junior else ''}' href='/?filtro={filtro_val}&junior={jr_toggle}&ordine={ordine_val}'>Junior Sassari</a>",
-        f"      <a class='chip' href='/?filtro={filtro_val}&junior={jr_flag}&ordine={ord_toggle}'>{ord_label}</a>",
+        f"      <a class='chip live-chip {'active' if solo_live else ''}' href='/?filtro={filtro_val}&junior={jr_flag}&ordine={ordine_val}&live={live_toggle}'>● Live</a>",
+        f"      <a class='chip junior-chip {'active' if solo_junior else ''}' href='/?filtro={filtro_val}&junior={jr_toggle}&ordine={ordine_val}&live={live_flag}'>Junior Sassari</a>",
+        f"      <a class='chip' href='/?filtro={filtro_val}&junior={jr_flag}&ordine={ord_toggle}&live={live_flag}'>Ordine: {ord_label}</a>",
         "    </nav>",
     ])
 
@@ -351,7 +411,12 @@ def costruisci_html(filtro: str = "tutte", solo_junior: bool = False, ordine: st
     if not gare_all:
         righe.append("    <div class='empty-box'>Sincronizzazione in corso dai gironi FIPAV, attendi qualche secondo...</div>")
     elif not filtrate:
-        righe.append("    <div class='empty-box'>Nessuna partita trovata con questo filtro.</div>")
+        msg_vuoto = (
+            "Nessuna partita live in questo momento. Tocca Live per tornare a tutte le gare."
+            if solo_live
+            else "Nessuna partita trovata con questo filtro."
+        )
+        righe.append(f"    <div class='empty-box'>{msg_vuoto}</div>")
     else:
         righe.extend(render_sezione_html(f"{prefisso}In corso / Live", live_gare))
         if ordine_val == "giocate":
@@ -460,8 +525,14 @@ def home():
     filtro = request.args.get("filtro", "tutte")
     solo_junior = request.args.get("junior", "0") == "1"
     ordine = request.args.get("ordine", "giocate")
+    solo_live = request.args.get("live", "0") == "1"
     return Response(
-        costruisci_html(filtro=filtro, solo_junior=solo_junior, ordine=ordine),
+        costruisci_html(
+            filtro=filtro,
+            solo_junior=solo_junior,
+            ordine=ordine,
+            solo_live=solo_live,
+        ),
         mimetype="text/html; charset=utf-8",
     )
 
