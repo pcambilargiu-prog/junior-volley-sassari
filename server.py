@@ -3,6 +3,7 @@ import re
 import time
 import threading
 from datetime import datetime
+from zoneinfo import ZoneInfo
 from flask import Flask, jsonify, Response, request, send_from_directory
 from playwright.sync_api import sync_playwright
 
@@ -11,6 +12,12 @@ app.config["JSON_AS_ASCII"] = False
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOGO_FILENAME = "logo.jpg"
+TZ_ROMA = ZoneInfo("Europe/Rome")
+
+
+def ora_italia() -> datetime:
+    return datetime.now(TZ_ROMA)
+
 
 GIRONI = [
     {
@@ -303,7 +310,7 @@ def calcola_timestamp(data_str: str, ora_str: str) -> float:
     ora = int(m_ora.group(1)) if m_ora else 0
     minuti = int(m_ora.group(2)) if m_ora else 0
     try:
-        return datetime(anno, mese, giorno, ora, minuti).timestamp()
+        return datetime(anno, mese, giorno, ora, minuti, tzinfo=TZ_ROMA).timestamp()
     except ValueError:
         return float("inf")
 
@@ -359,7 +366,7 @@ def analizza_gara(testo: str, data_fallback: str = "", ora_fallback: str = "") -
     is_passata_senza_referto = (
         stato_gara == "prossima"
         and ts != float("inf")
-        and ts < (datetime.now().timestamp() - 86400)
+        and ts < (ora_italia().timestamp() - 86400)
     )
     is_junior = any("JUNIOR" in x.upper() for x in [casa, ospite, testo])
 
@@ -835,7 +842,7 @@ def estrai_dati_fipav():
 
             nuove_gare.sort(key=lambda g: g["timestamp"])
             cache_dati = {
-                "ultimo_aggiornamento": datetime.now().strftime("%d/%m/%Y %H:%M:%S"),
+                "ultimo_aggiornamento": ora_italia().strftime("%d/%m/%Y %H:%M:%S"),
                 "gare": nuove_gare,
                 "classifiche": nuove_classifiche,
                 "stato": "OK",
