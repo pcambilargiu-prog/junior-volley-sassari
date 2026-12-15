@@ -621,8 +621,8 @@ def costruisci_html(
         "  <meta name='viewport' content='width=device-width, initial-scale=1.0' />",
         "  <meta name='theme-color' content='#090b12' />",
         "  <link rel='manifest' href='/manifest.json' />",
-        "  <link rel='icon' type='image/jpeg' href='/logo.jpg' />",
-        "  <link rel='apple-touch-icon' href='/logo.jpg' />",
+        "  <link rel='icon' type='image/svg+xml' href='/icon.svg' />",
+        "  <link rel='apple-touch-icon' href='/icon.svg' />",
         "  <title>Junior Volley Sassari - Risultati & Calendario</title>",
         "  <style>",
         "    :root { --bg:#090b12; --surface:#121624; --surface-2:#1b2236; --border:rgba(255,255,255,0.13); --text:#f8fafc; --muted:#cbd5e1; --junior:#10b981; --live:#f43f5e; }",
@@ -946,9 +946,6 @@ def logo_png():
 
 @app.route("/icon.svg")
 def icon_svg():
-    percorso = os.path.join(BASE_DIR, LOGO_FILENAME)
-    if os.path.isfile(percorso):
-        return send_from_directory(BASE_DIR, LOGO_FILENAME, mimetype="image/jpeg")
     return Response(ICONA_SVG, mimetype="image/svg+xml")
 
 
@@ -971,17 +968,11 @@ def manifest_json():
         "theme_color": "#090b12",
         "icons": [
             {
-                "src": "/logo.png",
-                "sizes": "192x192",
-                "type": "image/png",
-                "purpose": "any maskable",
-            },
-            {
-                "src": "/logo.png",
-                "sizes": "512x512",
-                "type": "image/png",
-                "purpose": "any maskable",
-            },
+                "src": "/icon.svg",
+                "sizes": "any",
+                "type": "image/svg+xml",
+                "purpose": "any",
+            }
         ],
     }
     return jsonify(manifest)
