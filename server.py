@@ -377,7 +377,7 @@ def analizza_gara(testo: str, data_fallback: str = "", ora_fallback: str = "") -
     data_esplicita = estrai_data_testuale(testo)
     data_indefinita = bool(
         re.search(
-            r"(DATA\s+DA\s+(DEFINIRE|STABILIRE|ASSEGNARE)|DA\s+DEFINIRE|DA\s+STABILIRE|DA\s+PROGRAMMARE|NON\s+DEFINITA)",
+            r"(DATA\s+DA\s+(DEFINIRE|STABILIRE|ASSEGNARE)|DA\s+DEFINIRE|DA\s+STABILIRE|DA\s+PROGRAMMARE|NON\s+DEFINITA|NESSUNA\s+DATA)",
             upper,
         )
     )
@@ -386,10 +386,15 @@ def analizza_gara(testo: str, data_fallback: str = "", ora_fallback: str = "") -
     elif data_indefinita:
         data_str = "--/--/----"
     else:
-        data_str = "--/--/----"
+        data_str = estrai_data_testuale(data_fallback) or "--/--/----"
 
     ora_esplicita = estrai_ora_testuale(testo)
-    ora_str = ora_esplicita if (ora_esplicita and data_esplicita) else ""
+    if ora_esplicita:
+        ora_str = ora_esplicita
+    elif data_indefinita:
+        ora_str = ""
+    else:
+        ora_str = estrai_ora_testuale(ora_fallback)
 
     m_score = re.search(r"\b([0-3]\s*[-–]\s*[0-3])\b", testo)
     score_str = m_score.group(1).replace(" ", "") if m_score else ""
@@ -434,7 +439,7 @@ def analizza_gara(testo: str, data_fallback: str = "", ora_fallback: str = "") -
 
     is_passata_senza_referto = (
         stato_gara == "prossima"
-        and bool(data_esplicita)
+        and data_str != "--/--/----"
         and ts != float("inf")
         and ts < (ora_italia().timestamp() - 86400)
     )
@@ -590,7 +595,6 @@ def render_classifica_html(titolo: str, righe_c: list, girone_id: str = "") -> l
             classi_riga.append("jr-row")
 
         if gid == "64141":
-            # Serie D: 1ª promossa in Serie C, 2ª play-off, ultime 3 retrocesse in 1ª Divisione
             if idx == 0:
                 classi_riga.append("ev-promo")
             elif idx == 1:
@@ -598,17 +602,14 @@ def render_classifica_html(titolo: str, righe_c: list, girone_id: str = "") -> l
             elif tot_righe >= 4 and idx >= tot_righe - 3:
                 classi_riga.append("ev-ret")
         elif gid == "64617":
-            # 2ª Divisione: 1ª e 2ª promosse in 1ª Divisione, penultima e ultima retrocesse in 3ª Divisione
             if idx in {0, 1}:
                 classi_riga.append("ev-promo")
             elif tot_righe >= 3 and idx >= tot_righe - 2:
                 classi_riga.append("ev-ret")
         elif gid in {"64512", "64514", "64530"}:
-            # 3ª Divisione, U19, U15: 1ª e 2ª accedono ai play-off
             if idx in {0, 1}:
                 classi_riga.append("ev-po")
         elif gid in {"64646", "64549"}:
-            # U17 e U14: 1ª accede ai play-off
             if idx == 0:
                 classi_riga.append("ev-po")
 
