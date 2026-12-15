@@ -76,6 +76,13 @@ PAROLE_SCARTO_RIGA = [
     "VERIFICARE CORS",
     "LOCANDINA GARA",
     "ESCOREVOLLEY",
+    "MANUFACTURING POINT",
+    "POINT SOFTWARE",
+    "FEDERAZIONE ITALIANA PALLAVOLO",
+    "WEB SCRAPING",
+    "PRIVACY & COOKIE",
+    "TUTTI I DIRITTI RISERVATI",
+    "PIVA:",
 ]
 
 PAROLE_SCARTO_SQUADRA = [
@@ -112,6 +119,16 @@ PAROLE_SCARTO_SQUADRA = [
     "PERSE",
     "SET V",
     "SET P",
+    "COPYRIGHT",
+    "MANUFACTURING POINT",
+    "POINT SOFTWARE",
+    "FEDERAZIONE ITALIANA",
+    "WEB SCRAPING",
+    "PRIVACY",
+    "COOKIE",
+    "DIRITTI RISERVATI",
+    "PIVA",
+    "02888940786",
 ]
 
 MESI_IT = {
@@ -240,7 +257,7 @@ def sembra_nome_persona_arbitro(pezzo: str) -> bool:
 
 def sembra_non_squadra(pezzo: str) -> bool:
     p = pulisci_testo(pezzo)
-    if len(p) < 3:
+    if len(p) < 3 or len(p) > 85:
         return True
     if sembra_data_o_ora(p):
         return True
@@ -324,6 +341,7 @@ def analizza_gara(testo: str, data_fallback: str = "", ora_fallback: str = "") -
     if casa.upper() == ospite.upper():
         return {}
 
+    ts = calcola_timestamp(data_str, ora_str)
     is_live = any(
         k in upper
         for k in ["IN CORSO", "LIVE", "SET 1", "SET 2", "SET 3", "SET 4", "SET 5"]
@@ -335,6 +353,11 @@ def analizza_gara(testo: str, data_fallback: str = "", ora_fallback: str = "") -
     else:
         stato_gara = "prossima"
 
+    is_passata_senza_referto = (
+        stato_gara == "prossima"
+        and ts != float("inf")
+        and ts < (datetime.now().timestamp() - 86400)
+    )
     is_junior = any("JUNIOR" in x.upper() for x in [casa, ospite, testo])
 
     return {
@@ -347,7 +370,8 @@ def analizza_gara(testo: str, data_fallback: str = "", ora_fallback: str = "") -
         "stato_gara": stato_gara,
         "is_live": is_live,
         "is_junior": is_junior,
-        "timestamp": calcola_timestamp(data_str, ora_str),
+        "is_passata_senza_referto": is_passata_senza_referto,
+        "timestamp": ts,
     }
 
 
@@ -361,7 +385,7 @@ def normalizza_righe_classifica(righe_celle: list) -> list:
         if len(parti) < 2:
             continue
         joined_up = " ".join(parti).upper()
-        if any(k in joined_up for k in ["ARBITRO", "PARZIALI", "GARA ", "IMPIANTO", "PALESTRA", "SETTORE", "COMITATO"]):
+        if any(k in joined_up for k in PAROLE_SCARTO_RIGA + PAROLE_SCARTO_SQUADRA):
             continue
         if all(re.fullmatch(r"[A-ZÀÈÉÌÒÙ°.#\s]+", p.upper()) and len(p) <= 12 for p in parti):
             continue
@@ -408,6 +432,7 @@ def render_card_html(g: dict) -> str:
     parz = esc_html(g.get("parziali") or "")
     is_live = bool(g.get("is_live"))
     is_junior = bool(g.get("is_junior"))
+    is_passata_no_ref = bool(g.get("is_passata_senza_referto"))
     stato_gara = g.get("stato_gara") or "prossima"
 
     meta_parti = [p for p in [camp, data_label, ora_label] if p]
@@ -419,6 +444,9 @@ def render_card_html(g: dict) -> str:
     elif stato_gara == "finita":
         badge_stato = "<span class='badge done'>Giocata</span>"
         stato_cls = "st-done"
+    elif is_passata_no_ref:
+        badge_stato = "<span class='badge warn'>Data passata · Da verificare</span>"
+        stato_cls = "st-next"
     else:
         badge_stato = "<span class='badge next'>Da giocare</span>"
         stato_cls = "st-next"
@@ -434,13 +462,13 @@ def render_card_html(g: dict) -> str:
     return (
         f"<article class='{card_class}'>"
         f"  <div class='card-top'>"
-        f"    <span class='meta'>{meta_str}</span>"
-        f"    <div class='badges'>{badge_stato}{badge_junior}</div>"
+        f"    <div class='meta-group'><span class='meta'>{meta_str}</span>{badge_stato}</div>"
+        f"    <div class='badges'>{badge_junior}</div>"
         f"  </div>"
         f"  <div class='match-row'>"
         f"    <div class='teams'>"
-        f"      <div class='team'><span class='tag-side'>CASA</span><span>{casa}</span></div>"
-        f"      <div class='team'><span class='tag-side osp'>OSP</span><span>{ospite}</span></div>"
+        f"      <div class='team'><span>{casa}</span></div>"
+        f"      <div class='team'><span>{ospite}</span></div>"
         f"    </div>"
         f"    {score_box}"
         f"  </div>"
@@ -562,19 +590,19 @@ def costruisci_html(
         "    .card.st-done { border-left-color:var(--indigo); }",
         "    .card.st-live { border-left-color:var(--live); border-color:rgba(244,63,94,0.5); background:linear-gradient(95deg,rgba(244,63,94,0.16),rgba(18,22,36,0.96) 42%); }",
         "    .card.junior { border-color:rgba(16,185,129,0.5); border-left-color:var(--junior); }",
-        "    .card-top { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:9px; flex-wrap:wrap; }",
-        "    .meta { font-size:12px; font-weight:600; color:#e2e8f0; }",
+        "    .card-top { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; flex-wrap:wrap; }",
+        "    .meta-group { display:inline-flex; align-items:center; gap:8px; flex-wrap:wrap; }",
+        "    .meta { font-size:12px; font-weight:700; color:#e2e8f0; }",
         "    .badges { display:flex; gap:6px; flex-wrap:wrap; }",
         "    .badge { font-size:10px; font-weight:800; padding:3px 8px; border-radius:6px; text-transform:uppercase; letter-spacing:0.04em; }",
         "    .badge.live { background:rgba(244,63,94,0.22); color:#fecdd3; border:1px solid rgba(251,113,133,0.45); }",
         "    .badge.done { background:rgba(168,85,247,0.22); color:#e9d5ff; border:1px solid rgba(216,180,254,0.35); }",
         "    .badge.next { background:rgba(45,212,191,0.16); color:#99f6e4; border:1px solid rgba(94,234,212,0.32); }",
+        "    .badge.warn { background:rgba(245,158,11,0.2); color:#fde68a; border:1px solid rgba(251,191,36,0.4); }",
         "    .badge.junior { background:rgba(16,185,129,0.2); color:#6ee7b7; border:1px solid rgba(52,211,153,0.35); }",
         "    .match-row { display:flex; justify-content:space-between; align-items:center; gap:12px; }",
         "    .teams { display:flex; flex-direction:column; gap:6px; flex:1; min-width:0; }",
-        "    .team { display:flex; align-items:center; gap:8px; font-size:14px; font-weight:700; line-height:1.25; color:#f8fafc; }",
-        "    .tag-side { font-size:9px; font-weight:900; padding:2px 5px; border-radius:4px; background:rgba(245,158,11,0.18); color:#fcd34d; letter-spacing:0.04em; flex-shrink:0; }",
-        "    .tag-side.osp { background:rgba(45,212,191,0.16); color:#5eead4; }",
+        "    .team { display:flex; align-items:center; font-size:14px; font-weight:700; line-height:1.25; color:#f8fafc; }",
         "    .score { min-width:64px; text-align:center; font-size:17px; font-weight:900; padding:9px 11px; border-radius:10px; background:var(--surface-2); border:1px solid rgba(216,180,254,0.35); color:#fff; }",
         "    .empty-score { font-size:11px; letter-spacing:0.08em; color:var(--muted); background:rgba(9,11,18,0.7); border-color:var(--border); }",
         "    .parziali { margin-top:9px; padding-top:8px; border-top:1px dashed rgba(255,255,255,0.16); font-size:12px; color:#f5d0fe; }",
@@ -673,7 +701,7 @@ def raccogli_righe_pagina(page) -> list:
         const items = [];
         for (const el of document.querySelectorAll('tr, .match-row, .gara-item, mat-row, .card, div, li')) {
             const txt = el.innerText ? el.innerText.trim() : '';
-            if (txt.length > 5 && txt.length < 500) {
+            if (txt.length > 5 && txt.length < 400) {
                 items.push(txt);
             }
         }
