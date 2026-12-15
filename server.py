@@ -235,6 +235,12 @@ def pulisci_testo(valore) -> str:
     return re.sub(r"\s+", " ", str(valore or "")).strip()
 
 
+def pulisci_nome_squadra(valore) -> str:
+    s = pulisci_testo(valore)
+    s = re.sub(r"\s+[VPGvpg]$", "", s).strip()
+    return s
+
+
 def estrai_data_testuale(testo: str) -> str:
     m_num = re.search(r"\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})\b", testo)
     if m_num:
@@ -378,12 +384,12 @@ def analizza_gara(testo: str, data_fallback: str = "", ora_fallback: str = "") -
     if data_esplicita:
         data_str = data_esplicita
     elif data_indefinita:
-        data_str = ""
+        data_str = "--/--/----"
     else:
-        data_str = estrai_data_testuale(data_fallback)
+        data_str = "--/--/----"
 
     ora_esplicita = estrai_ora_testuale(testo)
-    ora_str = ora_esplicita if ora_esplicita else ("" if data_indefinita else estrai_ora_testuale(ora_fallback))
+    ora_str = ora_esplicita if (ora_esplicita and data_esplicita) else ""
 
     m_score = re.search(r"\b([0-3]\s*[-–]\s*[0-3])\b", testo)
     score_str = m_score.group(1).replace(" ", "") if m_score else ""
@@ -403,7 +409,8 @@ def analizza_gara(testo: str, data_fallback: str = "", ora_fallback: str = "") -
                 score_str = f"{sc}-{so}"
 
     parti = [pulisci_testo(p) for p in testo.split(" | ") if pulisci_testo(p)]
-    squadre = [p for p in parti if not sembra_non_squadra(p)]
+    squadre = [pulisci_nome_squadra(p) for p in parti if not sembra_non_squadra(p)]
+    squadre = [p for p in squadre if len(p) >= 3]
 
     if len(squadre) < 2:
         return {}
@@ -473,9 +480,9 @@ def normalizza_righe_classifica(righe_celle: list) -> list:
                 numeri.append(p)
             elif not sembra_non_squadra(p) and len(p) >= 3:
                 if not squadra:
-                    squadra = p
+                    squadra = pulisci_nome_squadra(p)
 
-        if squadra and len(numeri) >= 2:
+        if squadra and len(squadra) >= 3 and len(numeri) >= 2:
             chiave = squadra.upper()
             if chiave in viste_sq:
                 continue
@@ -499,7 +506,7 @@ def render_card_html(g: dict) -> str:
     data_raw = (g.get("data") or "").strip()
     ora_raw = (g.get("ora") or "").strip()
 
-    data_label = esc_html(data_raw) if data_raw else "Data da definire"
+    data_label = esc_html(data_raw) if data_raw else "--/--/----"
     ora_label = f"Ore {esc_html(ora_raw)}" if ora_raw else "Ora da definire"
     casa = esc_html(g.get("casa") or "")
     ospite = esc_html(g.get("ospite") or "")
@@ -571,7 +578,7 @@ def render_classifica_html(titolo: str, righe_c: list, girone_id: str = "") -> l
             f"<div class='sec-head'><span>{esc_html(titolo)}</span><span class='sec-count'>0</span></div>",
             "<div class='empty-box'>Classifica non disponibile al momento per questo girone.</div>",
         ]
-    is_seried = str(girone_id) == "64141"
+    gid = str(girone_id)
     tot_righe = len(righe_c)
     out = [
         f"<div class='sec-head'><span>{esc_html(titolo)}</span><span class='sec-count'>{tot_righe}</span></div>",
@@ -581,18 +588,35 @@ def render_classifica_html(titolo: str, righe_c: list, girone_id: str = "") -> l
         classi_riga = []
         if r.get("is_junior"):
             classi_riga.append("jr-row")
-        if is_seried:
+
+        if gid == "64141":
+            # Serie D: 1ª promossa in Serie C, 2ª play-off, ultime 3 retrocesse in 1ª Divisione
             if idx == 0:
-                classi_riga.append("seried-1")
+                classi_riga.append("ev-promo")
             elif idx == 1:
-                classi_riga.append("seried-2")
+                classi_riga.append("ev-po")
             elif tot_righe >= 4 and idx >= tot_righe - 3:
-                classi_riga.append("seried-rel")
+                classi_riga.append("ev-ret")
+        elif gid == "64617":
+            # 2ª Divisione: 1ª e 2ª promosse in 1ª Divisione, penultima e ultima retrocesse in 3ª Divisione
+            if idx in {0, 1}:
+                classi_riga.append("ev-promo")
+            elif tot_righe >= 3 and idx >= tot_righe - 2:
+                classi_riga.append("ev-ret")
+        elif gid in {"64512", "64514", "64530"}:
+            # 3ª Divisione, U19, U15: 1ª e 2ª accedono ai play-off
+            if idx in {0, 1}:
+                classi_riga.append("ev-po")
+        elif gid in {"64646", "64549"}:
+            # U17 e U14: 1ª accede ai play-off
+            if idx == 0:
+                classi_riga.append("ev-po")
+
         tr_attr = f" class='{' '.join(classi_riga)}'" if classi_riga else ""
         out.append(
             f"<tr{tr_attr}>"
             f"<td>{esc_html(r.get('pos'))}</td>"
-            f"<td class='sq-cell'>{esc_html(r.get('squadra'))}</td>"
+            f"<td class='sq-cell'>{esc_html(pulisci_nome_squadra(r.get('squadra')))}</td>"
             f"<td class='pt-cell'>{esc_html(r.get('punti'))}</td>"
             f"<td>{esc_html(r.get('giocate'))}</td>"
             f"<td>{esc_html(r.get('vinte'))}</td>"
@@ -600,14 +624,35 @@ def render_classifica_html(titolo: str, righe_c: list, girone_id: str = "") -> l
             f"</tr>"
         )
     out.append("</tbody></table>")
-    if is_seried:
+
+    if gid == "64141":
         out.append(
-            "<div class='legenda-seried'>"
-            "<span class='leg-item'><span class='leg-dot dot-1'></span>Promossa in Serie C</span>"
-            "<span class='leg-item'><span class='leg-dot dot-2'></span>Partecipante ai play-off</span>"
-            "<span class='leg-item'><span class='leg-dot dot-rel'></span>Retrocesse in Prima Divisione</span>"
+            "<div class='legenda-cat'>"
+            "<span class='leg-item'><span class='leg-dot dot-promo'></span>Promossa in Serie C</span>"
+            "<span class='leg-item'><span class='leg-dot dot-po'></span>Partecipante ai play-off</span>"
+            "<span class='leg-item'><span class='leg-dot dot-ret'></span>Retrocesse in Prima Divisione</span>"
             "</div>"
         )
+    elif gid == "64617":
+        out.append(
+            "<div class='legenda-cat'>"
+            "<span class='leg-item'><span class='leg-dot dot-promo'></span>Promosse in Prima Divisione</span>"
+            "<span class='leg-item'><span class='leg-dot dot-ret'></span>Retrocesse in Terza Divisione</span>"
+            "</div>"
+        )
+    elif gid in {"64512", "64514", "64530"}:
+        out.append(
+            "<div class='legenda-cat'>"
+            "<span class='leg-item'><span class='leg-dot dot-po'></span>Accedono ai play-off</span>"
+            "</div>"
+        )
+    elif gid in {"64646", "64549"}:
+        out.append(
+            "<div class='legenda-cat'>"
+            "<span class='leg-item'><span class='leg-dot dot-po'></span>Accede ai play-off</span>"
+            "</div>"
+        )
+
     out.append("</div>")
     return out
 
@@ -716,15 +761,15 @@ def costruisci_html(
         "    .tbl th { text-align:left; padding:10px 8px; font-size:11px; text-transform:uppercase; color:var(--muted); border-bottom:1px solid var(--border); }",
         "    .tbl td { padding:10px 8px; border-bottom:1px solid rgba(255,255,255,0.08); }",
         "    .tbl tr.jr-row { background:rgba(16,185,129,0.14); }",
-        "    .tbl tr.seried-1 { background:rgba(16,185,129,0.22); box-shadow:inset 4px 0 0 #10b981; }",
-        "    .tbl tr.seried-2 { background:rgba(245,158,11,0.22); box-shadow:inset 4px 0 0 #f59e0b; }",
-        "    .tbl tr.seried-rel { background:rgba(244,63,94,0.20); box-shadow:inset 4px 0 0 #fb7185; }",
-        "    .legenda-seried { display:flex; flex-wrap:wrap; gap:12px; padding:10px 12px; border-top:1px solid var(--border); background:rgba(9,11,18,0.45); font-size:12px; color:#e2e8f0; }",
+        "    .tbl tr.ev-promo { background:rgba(16,185,129,0.22); box-shadow:inset 4px 0 0 #10b981; }",
+        "    .tbl tr.ev-po { background:rgba(245,158,11,0.22); box-shadow:inset 4px 0 0 #f59e0b; }",
+        "    .tbl tr.ev-ret { background:rgba(244,63,94,0.20); box-shadow:inset 4px 0 0 #fb7185; }",
+        "    .legenda-cat { display:flex; flex-wrap:wrap; gap:12px; padding:10px 12px; border-top:1px solid var(--border); background:rgba(9,11,18,0.45); font-size:12px; color:#e2e8f0; }",
         "    .leg-item { display:inline-flex; align-items:center; gap:7px; font-weight:600; }",
         "    .leg-dot { width:12px; height:12px; border-radius:3px; flex-shrink:0; }",
-        "    .dot-1 { background:#10b981; }",
-        "    .dot-2 { background:#f59e0b; }",
-        "    .dot-rel { background:#fb7185; }",
+        "    .dot-promo { background:#10b981; }",
+        "    .dot-po { background:#f59e0b; }",
+        "    .dot-ret { background:#fb7185; }",
         "    .sq-cell { font-weight:700; }",
         "    .pt-cell { font-weight:900; color:#fcd34d; }",
         "    .empty-box { background:rgba(18,22,36,0.88); border:1px dashed rgba(255,255,255,0.25); border-radius:14px; padding:26px 16px; text-align:center; color:var(--muted); font-size:13px; margin-top:12px; }",
