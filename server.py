@@ -172,6 +172,22 @@ ICONA_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
   <text x="128" y="213" text-anchor="middle" font-family="Arial,sans-serif" font-size="22" font-weight="900" letter-spacing="2" fill="#fef3c7">JUNIOR SASSARI</text>
 </svg>"""
 
+SW_JS = """self.addEventListener('install', event => {
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', event => {
+  event.waitUntil(self.clients.claim());
+});
+
+self.addEventListener('fetch', event => {
+  if (event.request.method !== 'GET') return;
+  event.respondWith(
+    fetch(event.request).catch(() => caches.match(event.request))
+  );
+});
+"""
+
 
 def esc_html(valore) -> str:
     s = str(valore or "")
@@ -715,6 +731,13 @@ def costruisci_html(
             righe.extend(render_sezione_html("Partite da giocare (ordine crescente di data)", prossime_gare))
 
     righe.extend([
+        "    <script>",
+        "      if ('serviceWorker' in navigator) {",
+        "        window.addEventListener('load', () => {",
+        "          navigator.serviceWorker.register('/sw.js').catch(() => {});",
+        "        });",
+        "      }",
+        "    </script>",
         "  </div>",
         "</body>",
         "</html>",
@@ -889,12 +912,20 @@ def icon_svg():
     return Response(ICONA_SVG, mimetype="image/svg+xml")
 
 
+@app.route("/sw.js")
+def service_worker():
+    resp = Response(SW_JS, mimetype="application/javascript")
+    resp.headers["Service-Worker-Allowed"] = "/"
+    return resp
+
+
 @app.route("/manifest.json")
 def manifest_json():
     manifest = {
         "name": "Junior Volley Sassari",
         "short_name": "Junior Sassari",
         "start_url": "/",
+        "scope": "/",
         "display": "standalone",
         "background_color": "#090b12",
         "theme_color": "#090b12",
