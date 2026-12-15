@@ -3,11 +3,14 @@ import re
 import time
 import threading
 from datetime import datetime
-from flask import Flask, jsonify, Response, request
+from flask import Flask, jsonify, Response, request, send_from_directory
 from playwright.sync_api import sync_playwright
 
 app = Flask(__name__)
 app.config["JSON_AS_ASCII"] = False
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+LOGO_FILENAME = "Logo.jpg"
 
 GIRONI = [
     {
@@ -157,24 +160,8 @@ MESI_IT = {
 }
 
 ICONA_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
-  <defs>
-    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#f59e0b"/>
-      <stop offset="50%" stop-color="#ec4899"/>
-      <stop offset="100%" stop-color="#38bdf8"/>
-    </linearGradient>
-    <radialGradient id="glow" cx="50%" cy="45%" r="55%">
-      <stop offset="0%" stop-color="#a855f7" stop-opacity="0.35"/>
-      <stop offset="100%" stop-color="#090b12" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
   <rect width="256" height="256" rx="56" fill="#090b12"/>
-  <circle cx="128" cy="128" r="114" fill="url(#glow)"/>
-  <circle cx="128" cy="112" r="64" fill="#121624" stroke="url(#ring)" stroke-width="8"/>
-  <path d="M72 90 Q128 122 184 90" fill="none" stroke="#38bdf8" stroke-width="7" stroke-linecap="round"/>
-  <path d="M76 142 Q128 106 180 142" fill="none" stroke="#f472b6" stroke-width="7" stroke-linecap="round"/>
-  <path d="M128 48 Q104 112 128 176" fill="none" stroke="#fbbf24" stroke-width="6" stroke-linecap="round" opacity="0.85"/>
-  <rect x="44" y="188" width="168" height="36" rx="12" fill="#1b2236" stroke="url(#ring)" stroke-width="3"/>
+  <circle cx="128" cy="112" r="64" fill="#121624" stroke="#38bdf8" stroke-width="8"/>
   <text x="128" y="213" text-anchor="middle" font-family="Arial,sans-serif" font-size="22" font-weight="900" letter-spacing="2" fill="#fef3c7">JUNIOR SASSARI</text>
 </svg>"""
 
@@ -579,8 +566,8 @@ def costruisci_html(
         "  <meta name='viewport' content='width=device-width, initial-scale=1.0' />",
         "  <meta name='theme-color' content='#090b12' />",
         "  <link rel='manifest' href='/manifest.json' />",
-        "  <link rel='icon' type='image/svg+xml' href='/icon.svg' />",
-        "  <link rel='apple-touch-icon' href='/icon.svg' />",
+        "  <link rel='icon' type='image/jpeg' href='/Logo.jpg' />",
+        "  <link rel='apple-touch-icon' href='/Logo.jpg' />",
         "  <title>Junior Volley Sassari - Risultati & Calendario</title>",
         "  <style>",
         "    :root { --bg:#090b12; --surface:#121624; --surface-2:#1b2236; --border:rgba(255,255,255,0.13); --text:#f8fafc; --muted:#cbd5e1; --junior:#10b981; --live:#f43f5e; }",
@@ -591,10 +578,10 @@ def costruisci_html(
         "    .hero { position:relative; overflow:hidden; background:linear-gradient(125deg,rgba(245,158,11,0.28),rgba(168,85,247,0.34),rgba(56,189,248,0.25),rgba(18,22,36,0.95)); background-size:240% 240%; animation:heroShift 11s ease infinite; border:1px solid rgba(251,191,36,0.38); border-radius:24px 10px 24px 10px; padding:18px; margin-bottom:12px; box-shadow:0 18px 38px rgba(0,0,0,0.62); }",
         "    .top { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px; }",
         "    .brand-row { display:flex; align-items:center; gap:12px; }",
-        "    .hero-logo { width:50px; height:50px; border-radius:14px; flex-shrink:0; box-shadow:0 6px 16px rgba(0,0,0,0.45); }",
+        "    .hero-logo { width:54px; height:54px; object-fit:cover; border-radius:50%; border:2px solid #fde68a; background:#ffffff; flex-shrink:0; box-shadow:0 6px 16px rgba(0,0,0,0.45); }",
         "    .club { display:inline-flex; align-items:center; gap:6px; font-size:11px; font-weight:800; letter-spacing:0.09em; text-transform:uppercase; color:#fde68a; background:rgba(9,11,18,0.65); border:1px solid rgba(251,191,36,0.35); padding:4px 10px; border-radius:8px; }",
         "    .btn { display:inline-flex; align-items:center; gap:6px; background:linear-gradient(135deg,#f59e0b,#ec4899); color:#090b12; text-decoration:none; border-radius:10px; padding:8px 14px; font-size:12px; font-weight:900; text-transform:uppercase; letter-spacing:0.04em; flex-shrink:0; }",
-        "    h1 { font-size:22px; font-weight:900; letter-spacing:-0.02em; line-height:1.15; }",
+        "    h1 { font-size:22px; font-weight:900; letter-spacing:-0.02em; line-height:1.15; margin-top:4px; }",
         "    .muted { color:var(--muted); font-size:12px; line-height:1.4; margin-top:8px; }",
         "    .menu-bar { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-bottom:10px; }",
         "    .menu-item { text-align:center; text-decoration:none; color:#e2e8f0; background:rgba(18,22,36,0.9); border:1px solid var(--border); padding:10px 6px; border-radius:12px 6px 12px 6px; font-size:12px; font-weight:800; }",
@@ -664,7 +651,7 @@ def costruisci_html(
         "    <section class='hero'>",
         "      <div class='top'>",
         "        <div class='brand-row'>",
-        "          <img class='hero-logo' src='/icon.svg' alt='Logo Junior Volley Sassari' />",
+        "          <img class='hero-logo' src='/Logo.jpg' alt='Logo Junior Volley Sassari' />",
         "          <div>",
         "            <span class='club'>Junior Volley Sassari</span>",
         "            <h1>Risultati &amp; Calendario</h1>",
@@ -878,8 +865,20 @@ def garantisci_scraper():
             threading.Thread(target=estrai_dati_fipav, daemon=True).start()
 
 
+@app.route("/Logo.jpg")
+@app.route("/logo.jpg")
+def logo_jpg():
+    percorso = os.path.join(BASE_DIR, LOGO_FILENAME)
+    if os.path.isfile(percorso):
+        return send_from_directory(BASE_DIR, LOGO_FILENAME, mimetype="image/jpeg")
+    return Response(ICONA_SVG, mimetype="image/svg+xml")
+
+
 @app.route("/icon.svg")
 def icon_svg():
+    percorso = os.path.join(BASE_DIR, LOGO_FILENAME)
+    if os.path.isfile(percorso):
+        return send_from_directory(BASE_DIR, LOGO_FILENAME, mimetype="image/jpeg")
     return Response(ICONA_SVG, mimetype="image/svg+xml")
 
 
@@ -894,11 +893,17 @@ def manifest_json():
         "theme_color": "#090b12",
         "icons": [
             {
-                "src": "/icon.svg",
-                "sizes": "any",
-                "type": "image/svg+xml",
+                "src": "/Logo.jpg",
+                "sizes": "192x192",
+                "type": "image/jpeg",
                 "purpose": "any maskable",
-            }
+            },
+            {
+                "src": "/Logo.jpg",
+                "sizes": "512x512",
+                "type": "image/jpeg",
+                "purpose": "any maskable",
+            },
         ],
     }
     return jsonify(manifest)
