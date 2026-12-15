@@ -44,8 +44,6 @@ PAROLE_SCARTO_RIGA = [
     "LOCANDINA GARA",
     "ESCOREVOLLEY",
     "CLASSIFICA",
-    "GIORNATA",
-    "GIRONE",
 ]
 
 PAROLE_SCARTO_SQUADRA = [
@@ -102,14 +100,15 @@ def pulisci_testo(valore) -> str:
 
 
 def estrai_data_testuale(testo: str) -> str:
-    m_num = re.search(r"\b(\d{1,2})/(\d{1,2})/(\d{2,4})\b", testo)
+    m_num = re.search(r"\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})\b", testo)
     if m_num:
         g = int(m_num.group(1))
         m = int(m_num.group(2))
         a = int(m_num.group(3))
         if a < 100:
             a += 2000
-        return f"{g:02d}/{m:02d}/{a:04d}"
+        if 1 <= g <= 31 and 1 <= m <= 12:
+            return f"{g:02d}/{m:02d}/{a:04d}"
 
     m_mese = re.search(
         r"\b(\d{1,2})\s+(GEN|FEB|MAR|APR|MAG|GIU|LUG|AGO|SET|OTT|NOV|DIC)[A-Z]*\b",
@@ -118,7 +117,8 @@ def estrai_data_testuale(testo: str) -> str:
     if m_mese:
         g = int(m_mese.group(1))
         m_str = MESI_IT.get(m_mese.group(2), "01")
-        return f"{g:02d}/{m_str}/2026"
+        if 1 <= g <= 31:
+            return f"{g:02d}/{m_str}/2026"
 
     return ""
 
@@ -154,15 +154,15 @@ def sembra_non_squadra(pezzo: str) -> bool:
     return False
 
 
-def estrai_timestamp(testo: str) -> float:
-    data_norm = estrai_data_testuale(testo)
+def calcola_timestamp(data_str: str, ora_str: str) -> float:
+    data_norm = estrai_data_testuale(data_str)
     if not data_norm:
         return float("inf")
     parti_d = data_norm.split("/")
     giorno = int(parti_d[0])
     mese = int(parti_d[1])
     anno = int(parti_d[2])
-    m_ora = re.search(r"\b(\d{1,2})[:.](\d{2})\b", testo)
+    m_ora = re.search(r"\b(\d{1,2})[:.](\d{2})\b", ora_str or "")
     ora = int(m_ora.group(1)) if m_ora else 0
     minuti = int(m_ora.group(2)) if m_ora else 0
     try:
@@ -171,12 +171,12 @@ def estrai_timestamp(testo: str) -> float:
         return float("inf")
 
 
-def analizza_gara(testo: str) -> dict:
+def analizza_gara(testo: str, data_fallback: str = "") -> dict:
     upper = testo.upper()
     if any(b in upper for b in PAROLE_SCARTO_RIGA):
         return {}
 
-    data_str = estrai_data_testuale(testo)
+    data_str = estrai_data_testuale(testo) or estrai_data_testuale(data_fallback)
 
     m_ora = re.search(r"\b(\d{1,2}[:.]\d{2})\b", testo)
     ora_str = m_ora.group(1).replace(".", ":") if m_ora else ""
@@ -219,7 +219,7 @@ def analizza_gara(testo: str) -> dict:
         "stato_gara": stato_gara,
         "is_live": is_live,
         "is_junior": is_junior,
-        "timestamp": estrai_timestamp(testo),
+        "timestamp": calcola_timestamp(data_str, ora_str),
     }
 
 
@@ -229,13 +229,7 @@ def render_card_html(g: dict) -> str:
     ora_raw = (g.get("ora") or "").strip()
     stato_gara = g.get("stato_gara") or "prossima"
 
-    if data_raw:
-        data_label = esc_html(data_raw)
-    elif stato_gara == "prossima":
-        data_label = "Data da definire"
-    else:
-        data_label = "Data n/d"
-
+    data_label = esc_html(data_raw) if data_raw else "Data da definire"
     ora_label = esc_html(ora_raw) if ora_raw else ""
     casa = esc_html(g.get("casa") or "")
     ospite = esc_html(g.get("ospite") or "")
@@ -247,7 +241,13 @@ def render_card_html(g: dict) -> str:
     meta_parti = [p for p in [camp, data_label, ora_label] if p]
     meta_str = " · ".join(meta_parti)
 
-    badge_live = "<span class='badge live'>● LIVE</span>" if is_live else ""
+    if is_live:
+        badge_stato = "<span class='badge live'>● LIVE</span>"
+    elif stato_gara == "finita":
+        badge_stato = "<span class='badge done'>Giocata</span>"
+    else:
+        badge_stato = "<span class='badge next'>Prossima</span>"
+
     badge_junior = "<span class='badge junior'>Junior Sassari</span>" if is_junior else ""
     score_box = f"<div class='score'>{score}</div>" if score else "<div class='score empty-score'>VS</div>"
     parz_html = f"<div class='parziali'>Parziali: {parz}</div>" if parz else ""
@@ -262,7 +262,7 @@ def render_card_html(g: dict) -> str:
         f"<article class='{card_class}'>"
         f"  <div class='card-top'>"
         f"    <span class='meta'>{meta_str}</span>"
-        f"    <div class='badges'>{badge_live}{badge_junior}</div>"
+        f"    <div class='badges'>{badge_stato}{badge_junior}</div>"
         f"  </div>"
         f"  <div class='match-row'>"
         f"    <div class='teams'>"
@@ -301,6 +301,7 @@ def costruisci_html(
 
     filtro_val = filtro if filtro in {"tutte", "64141", "64617"} else "tutte"
     ordine_val = ordine if ordine in {"giocate", "prossime"} else "giocate"
+    ha_filtro_specifico = (filtro_val != "tutte") or solo_junior or solo_live
 
     filtrate = []
     for g in gare_all:
@@ -311,6 +312,13 @@ def costruisci_html(
         if solo_live and not g.get("is_live"):
             continue
         filtrate.append(g)
+
+    reverse_ord = ordine_val == "giocate"
+    cronologiche = sorted(
+        filtrate,
+        key=lambda x: x.get("timestamp", float("inf")),
+        reverse=reverse_ord,
+    )
 
     live_gare = [g for g in filtrate if g.get("stato_gara") == "live"]
     prossime_gare = sorted(
@@ -357,6 +365,8 @@ def costruisci_html(
         "    .badges { display:flex; gap:6px; flex-wrap:wrap; }",
         "    .badge { font-size:10px; font-weight:800; padding:3px 8px; border-radius:999px; text-transform:uppercase; letter-spacing:0.04em; }",
         "    .badge.live { background:rgba(239,68,68,0.24); color:#fecaca; border:1px solid rgba(248,113,113,0.45); }",
+        "    .badge.done { background:rgba(59,130,246,0.2); color:#bfdbfe; border:1px solid rgba(147,197,253,0.35); }",
+        "    .badge.next { background:rgba(148,163,184,0.16); color:#e2e8f0; border:1px solid rgba(148,163,184,0.28); }",
         "    .badge.junior { background:rgba(16,185,129,0.2); color:#6ee7b7; border:1px solid rgba(52,211,153,0.35); }",
         "    .match-row { display:flex; justify-content:space-between; align-items:center; gap:12px; }",
         "    .teams { display:flex; flex-direction:column; gap:6px; flex:1; min-width:0; }",
@@ -382,7 +392,7 @@ def costruisci_html(
     curr_href = f"/?filtro={filtro_val}&junior={jr_flag}&ordine={ordine_val}&live={live_flag}"
 
     def link_filtro(val: str) -> str:
-        return f"/?filtro={val}&junior={jr_flag}&ordine={ordine_val}&live={live_flag}"
+        return f"/?filtro={val}&junior={jr_flag}&ordine={ordine_val}&live=0"
 
     righe.extend([
         "</head>",
@@ -397,7 +407,7 @@ def costruisci_html(
         f"      <div class='muted'>Stato: {stato} · Aggiornamento: {agg}</div>",
         "    </section>",
         "    <nav class='chips'>",
-        f"      <a class='chip {'active' if (filtro_val == 'tutte' and not solo_live) else ''}' href='{link_filtro('tutte')}'>Tutte</a>",
+        f"      <a class='chip {'active' if (filtro_val == 'tutte' and not solo_live and not solo_junior) else ''}' href='/?filtro=tutte&junior=0&ordine={ordine_val}&live=0'>Tutte</a>",
         f"      <a class='chip {'active' if filtro_val == '64141' else ''}' href='{link_filtro('64141')}'>Serie D</a>",
         f"      <a class='chip {'active' if filtro_val == '64617' else ''}' href='{link_filtro('64617')}'>2ª Divisione</a>",
         f"      <a class='chip live-chip {'active' if solo_live else ''}' href='/?filtro={filtro_val}&junior={jr_flag}&ordine={ordine_val}&live={live_toggle}'>● Live</a>",
@@ -417,6 +427,9 @@ def costruisci_html(
             else "Nessuna partita trovata con questo filtro."
         )
         righe.append(f"    <div class='empty-box'>{msg_vuoto}</div>")
+    elif not ha_filtro_specifico:
+        titolo_tutte = "Tutte le partite · Ordine cronologico"
+        righe.extend(render_sezione_html(titolo_tutte, cronologiche))
     else:
         righe.extend(render_sezione_html(f"{prefisso}In corso / Live", live_gare))
         if ordine_val == "giocate":
@@ -460,13 +473,17 @@ def estrai_dati_fipav():
                         righe = page.evaluate("""() => {
                             return Array.from(document.querySelectorAll('tr, .match-row, .gara-item, mat-row, .card, div, li'))
                                 .map(el => el.innerText ? el.innerText.trim() : '')
-                                .filter(txt => txt.length > 15 && txt.length < 400);
+                                .filter(txt => txt.length > 8 && txt.length < 500);
                         }""")
+                        ultima_data_girone = ""
                         for riga in righe:
                             testo = " | ".join([pulisci_testo(line) for line in riga.split("\n") if pulisci_testo(line)])
                             if not testo:
                                 continue
-                            info = analizza_gara(testo)
+                            data_riga = estrai_data_testuale(testo)
+                            if data_riga:
+                                ultima_data_girone = data_riga
+                            info = analizza_gara(testo, data_fallback=ultima_data_girone)
                             if not info:
                                 continue
                             chiave = (
