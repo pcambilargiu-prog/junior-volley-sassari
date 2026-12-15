@@ -368,8 +368,22 @@ def analizza_gara(testo: str, data_fallback: str = "", ora_fallback: str = "") -
     if any(b in upper for b in PAROLE_SCARTO_RIGA):
         return {}
 
-    data_str = estrai_data_testuale(testo) or estrai_data_testuale(data_fallback)
-    ora_str = estrai_ora_testuale(testo) or estrai_ora_testuale(ora_fallback)
+    data_esplicita = estrai_data_testuale(testo)
+    data_indefinita = bool(
+        re.search(
+            r"(DATA\s+DA\s+(DEFINIRE|STABILIRE|ASSEGNARE)|DA\s+DEFINIRE|DA\s+STABILIRE|DA\s+PROGRAMMARE|NON\s+DEFINITA)",
+            upper,
+        )
+    )
+    if data_esplicita:
+        data_str = data_esplicita
+    elif data_indefinita:
+        data_str = ""
+    else:
+        data_str = estrai_data_testuale(data_fallback)
+
+    ora_esplicita = estrai_ora_testuale(testo)
+    ora_str = ora_esplicita if ora_esplicita else ("" if data_indefinita else estrai_ora_testuale(ora_fallback))
 
     m_score = re.search(r"\b([0-3]\s*[-–]\s*[0-3])\b", testo)
     score_str = m_score.group(1).replace(" ", "") if m_score else ""
@@ -413,6 +427,7 @@ def analizza_gara(testo: str, data_fallback: str = "", ora_fallback: str = "") -
 
     is_passata_senza_referto = (
         stato_gara == "prossima"
+        and bool(data_esplicita)
         and ts != float("inf")
         and ts < (ora_italia().timestamp() - 86400)
     )
@@ -550,20 +565,32 @@ def render_sezione_html(titolo: str, gare_sez: list) -> list:
     return out
 
 
-def render_classifica_html(titolo: str, righe_c: list) -> list:
+def render_classifica_html(titolo: str, righe_c: list, girone_id: str = "") -> list:
     if not righe_c:
         return [
             f"<div class='sec-head'><span>{esc_html(titolo)}</span><span class='sec-count'>0</span></div>",
             "<div class='empty-box'>Classifica non disponibile al momento per questo girone.</div>",
         ]
+    is_seried = str(girone_id) == "64141"
+    tot_righe = len(righe_c)
     out = [
-        f"<div class='sec-head'><span>{esc_html(titolo)}</span><span class='sec-count'>{len(righe_c)}</span></div>",
+        f"<div class='sec-head'><span>{esc_html(titolo)}</span><span class='sec-count'>{tot_righe}</span></div>",
         "<div class='table-wrap'><table class='tbl'><thead><tr><th>#</th><th>Squadra</th><th>Pt</th><th>G</th><th>V</th><th>P</th></tr></thead><tbody>",
     ]
-    for r in righe_c:
-        jr_cls = " class='jr-row'" if r.get("is_junior") else ""
+    for idx, r in enumerate(righe_c):
+        classi_riga = []
+        if r.get("is_junior"):
+            classi_riga.append("jr-row")
+        if is_seried:
+            if idx == 0:
+                classi_riga.append("seried-1")
+            elif idx == 1:
+                classi_riga.append("seried-2")
+            elif tot_righe >= 4 and idx >= tot_righe - 3:
+                classi_riga.append("seried-rel")
+        tr_attr = f" class='{' '.join(classi_riga)}'" if classi_riga else ""
         out.append(
-            f"<tr{jr_cls}>"
+            f"<tr{tr_attr}>"
             f"<td>{esc_html(r.get('pos'))}</td>"
             f"<td class='sq-cell'>{esc_html(r.get('squadra'))}</td>"
             f"<td class='pt-cell'>{esc_html(r.get('punti'))}</td>"
@@ -572,7 +599,16 @@ def render_classifica_html(titolo: str, righe_c: list) -> list:
             f"<td>{esc_html(r.get('perse'))}</td>"
             f"</tr>"
         )
-    out.append("</tbody></table></div>")
+    out.append("</tbody></table>")
+    if is_seried:
+        out.append(
+            "<div class='legenda-seried'>"
+            "<span class='leg-item'><span class='leg-dot dot-1'></span>Promossa in Serie C</span>"
+            "<span class='leg-item'><span class='leg-dot dot-2'></span>Partecipante ai play-off</span>"
+            "<span class='leg-item'><span class='leg-dot dot-rel'></span>Retrocesse in Prima Divisione</span>"
+            "</div>"
+        )
+    out.append("</div>")
     return out
 
 
@@ -680,6 +716,15 @@ def costruisci_html(
         "    .tbl th { text-align:left; padding:10px 8px; font-size:11px; text-transform:uppercase; color:var(--muted); border-bottom:1px solid var(--border); }",
         "    .tbl td { padding:10px 8px; border-bottom:1px solid rgba(255,255,255,0.08); }",
         "    .tbl tr.jr-row { background:rgba(16,185,129,0.14); }",
+        "    .tbl tr.seried-1 { background:rgba(16,185,129,0.22); box-shadow:inset 4px 0 0 #10b981; }",
+        "    .tbl tr.seried-2 { background:rgba(245,158,11,0.22); box-shadow:inset 4px 0 0 #f59e0b; }",
+        "    .tbl tr.seried-rel { background:rgba(244,63,94,0.20); box-shadow:inset 4px 0 0 #fb7185; }",
+        "    .legenda-seried { display:flex; flex-wrap:wrap; gap:12px; padding:10px 12px; border-top:1px solid var(--border); background:rgba(9,11,18,0.45); font-size:12px; color:#e2e8f0; }",
+        "    .leg-item { display:inline-flex; align-items:center; gap:7px; font-weight:600; }",
+        "    .leg-dot { width:12px; height:12px; border-radius:3px; flex-shrink:0; }",
+        "    .dot-1 { background:#10b981; }",
+        "    .dot-2 { background:#f59e0b; }",
+        "    .dot-rel { background:#fb7185; }",
         "    .sq-cell { font-weight:700; }",
         "    .pt-cell { font-weight:900; color:#fcd34d; }",
         "    .empty-box { background:rgba(18,22,36,0.88); border:1px dashed rgba(255,255,255,0.25); border-radius:14px; padding:26px 16px; text-align:center; color:var(--muted); font-size:13px; margin-top:12px; }",
@@ -742,7 +787,13 @@ def costruisci_html(
         gironi_da_mostrare = GIRONI if filtro_val == "tutte" else [GIRONI_MAP[filtro_val]]
         for g in gironi_da_mostrare:
             gid = g["id"]
-            righe.extend(render_classifica_html(f"Classifica · {g['short']}", classifiche.get(gid) or []))
+            righe.extend(
+                render_classifica_html(
+                    f"Classifica · {g['short']}",
+                    classifiche.get(gid) or [],
+                    girone_id=gid,
+                )
+            )
     elif not gare_all:
         righe.append("    <div class='empty-box'>Sincronizzazione in corso dai 7 gironi FIPAV, attendi qualche secondo...</div>")
     elif not filtrate:
