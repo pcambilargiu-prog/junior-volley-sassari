@@ -139,6 +139,19 @@ def estrai_data_testuale(testo: str) -> str:
     return ""
 
 
+def estrai_ora_testuale(testo: str) -> str:
+    # Cerca prima eventuali ore esplicite o separatori tipo "19:30" / "19.30" / "09:00"
+    candidati = re.findall(r"(?<!\d)(\d{1,2})[:.](\d{2})(?!\d)", testo)
+    for h_s, m_s in candidati:
+        h = int(h_s)
+        m = int(m_s)
+        if 0 <= h <= 23 and 0 <= m <= 59:
+            # Evita punteggi tipo 03:00 o 25:18 (qui m e' 00..59, ma 25 non e' un'ora valida)
+            if h >= 6 or m in {0, 15, 30, 45}:
+                return f"{h:02d}:{m:02d}"
+    return ""
+
+
 def sembra_data_o_ora(pezzo: str) -> bool:
     p = pulisci_testo(pezzo).upper()
     if not p:
@@ -147,7 +160,7 @@ def sembra_data_o_ora(pezzo: str) -> bool:
         return True
     if estrai_data_testuale(p):
         return True
-    if re.fullmatch(r"\d{1,2}[:.]\d{2}", p):
+    if re.fullmatch(r"(?:ORE\s*)?\d{1,2}[:.]\d{2}", p):
         return True
     if re.fullmatch(r"[0-3]\s*[-–]\s*[0-3]", p):
         return True
@@ -163,12 +176,10 @@ def sembra_nome_persona_arbitro(pezzo: str) -> bool:
     p_up = p.upper()
     if any(k in p_up for k in ["ARB", "SEGNAPUNTI", "DELEGATO", "GIUDICE", "COMMISSARIO"]):
         return True
-    # Se contiene una barra tipo "Rossi M. / Bianchi L." spesso e' una coppia arbitrale
     if "/" in p and len(p.split("/")) == 2:
         sx, dx = [x.strip() for x in p.split("/", 1)]
         if len(sx.split()) <= 3 and len(dx.split()) <= 3:
             return True
-    # Pattern tipico "COGNOME N." o "N. COGNOME" senza parole da squadra/societa'
     parole_societa = [
         "VOLLEY", "PALLAVOLO", "ASD", "SSD", "POL.", "POLISPORTIVA", "VIRTUS",
         "CUS", "LIBERTAS", "JUNIOR", "SASSARI", "CAGLIARI", "OLBIA", "ALGHERO",
@@ -210,7 +221,6 @@ def estrai_parziali(testo: str) -> str:
         nums = [int(n) for n in re.findall(r"\d+", sm)]
         if len(nums) == 2:
             a, b = nums[0], nums[1]
-            # Evita punteggi set 0..3 o ore tipo 19:30
             if max(a, b) >= 10 and max(a, b) <= 45 and abs(a - b) >= 1:
                 parz_validi.append(f"{a}-{b}")
     if len(parz_validi) >= 2:
@@ -235,22 +245,19 @@ def calcola_timestamp(data_str: str, ora_str: str) -> float:
         return float("inf")
 
 
-def analizza_gara(testo: str, data_fallback: str = "") -> dict:
+def analizza_gara(testo: str, data_fallback: str = "", ora_fallback: str = "") -> dict:
     upper = testo.upper()
     if any(b in upper for b in PAROLE_SCARTO_RIGA):
         return {}
 
     data_str = estrai_data_testuale(testo) or estrai_data_testuale(data_fallback)
-
-    m_ora = re.search(r"\b(\d{1,2}[:.]\d{2})\b", testo)
-    ora_str = m_ora.group(1).replace(".", ":") if m_ora else ""
+    ora_str = estrai_ora_testuale(testo) or estrai_ora_testuale(ora_fallback)
 
     m_score = re.search(r"\b([0-3]\s*[-–]\s*[0-3])\b", testo)
     score_str = m_score.group(1).replace(" ", "") if m_score else ""
 
     parziali_str = estrai_parziali(testo)
     if not score_str and parziali_str:
-        # Se ci sono parziali di set ma non il punteggio set, proviamo a dedurlo
         coppie = re.findall(r"(\d{1,2})-(\d{1,2})", parziali_str)
         if len(coppie) >= 3:
             sc, so = 0, 0
@@ -306,15 +313,20 @@ def estrai_classifica_da_testo(righe_testo: list) -> list:
     viste_sq = set()
     for riga in righe_testo:
         testo = pulisci_testo(riga)
-        if not testo or len(testo) < 6 or len(testo) > 260:
+        if not testo or len(testo) < 5 or len(testo) > 320:
             continue
         up = testo.upper()
-        if any(k in up for k in ["ARBITRO", "PARZIALI", "GARA ", "IMPIANTO", "PALESTRA"]):
+        if any(k in up for k in ["ARBITRO", "PARZIALI", "GARA ", "IMPIANTO", "PALESTRA", "SETTORE", "COMITATO"]):
             continue
-        # Cerca righe con nome squadra + numeri (es. punti, giocate, vinte, perse)
-        parti = [pulisci_testo(p) for p in re.split(r"\s+\|\s+|\s{2,}|\t", testo) if pulisci_testo(p)]
+        parti = [pulisci_testo(p) for p in re.split(r"\s+\|\s+|\s{2,}|\t|\s-\s", testo) if pulisci_testo(p)]
+        if len(parti) < 2:
+            # Prova anche a separare nome squadra e numeri finali sulla stessa riga
+            m_tail = re.match(r"^(.{3,}?)\s+(-?\d{1,3}(?:\s+-?\d{1,3}){1,8})$", testo)
+            if m_tail:
+                parti = [m_tail.group(1)] + m_tail.group(2).split()
         if len(parti) < 2:
             continue
+
         numeri = []
         squadra = ""
         posizione = ""
@@ -326,6 +338,7 @@ def estrai_classifica_da_testo(righe_testo: list) -> list:
             elif not sembra_non_squadra(p) and len(p) >= 3:
                 if not squadra:
                     squadra = p
+
         if squadra and len(numeri) >= 2:
             chiave = squadra.upper()
             if chiave in viste_sq:
@@ -347,16 +360,16 @@ def render_card_html(g: dict) -> str:
     camp = esc_html(g.get("campionato_short") or "")
     data_raw = (g.get("data") or "").strip()
     ora_raw = (g.get("ora") or "").strip()
-    stato_gara = g.get("stato_gara") or "prossima"
 
     data_label = esc_html(data_raw) if data_raw else "Data da definire"
-    ora_label = esc_html(ora_raw) if ora_raw else ""
+    ora_label = f"Ore {esc_html(ora_raw)}" if ora_raw else "Ora da definire"
     casa = esc_html(g.get("casa") or "")
     ospite = esc_html(g.get("ospite") or "")
     score = esc_html(g.get("score") or "")
     parz = esc_html(g.get("parziali") or "")
     is_live = bool(g.get("is_live"))
     is_junior = bool(g.get("is_junior"))
+    stato_gara = g.get("stato_gara") or "prossima"
 
     meta_parti = [p for p in [camp, data_label, ora_label] if p]
     meta_str = " · ".join(meta_parti)
@@ -459,7 +472,6 @@ def costruisci_html(
             continue
         filtrate.append(g)
 
-    # Ordine crescente di data (novembre -> dicembre -> gennaio -> febbraio...)
     live_gare = sorted(
         [g for g in filtrate if g.get("stato_gara") == "live"],
         key=lambda x: x.get("timestamp", float("inf")),
@@ -603,6 +615,19 @@ def costruisci_html(
     return "\n".join(righe)
 
 
+def raccogli_righe_pagina(page) -> list:
+    return page.evaluate("""() => {
+        const items = [];
+        for (const el of document.querySelectorAll('tr, .match-row, .gara-item, mat-row, .card, div, li')) {
+            const txt = el.innerText ? el.innerText.trim() : '';
+            if (txt.length > 5 && txt.length < 500) {
+                items.push(txt);
+            }
+        }
+        return items;
+    }""")
+
+
 def estrai_dati_fipav():
     global cache_dati
     cache_dati["stato"] = "Sincronizzazione in corso..."
@@ -627,15 +652,24 @@ def estrai_dati_fipav():
                     try:
                         page.goto(girone["url"], wait_until="domcontentloaded", timeout=35000)
                         page.wait_for_timeout(4000)
-                        righe = page.evaluate("""() => {
-                            return Array.from(document.querySelectorAll('tr, .match-row, .gara-item, mat-row, .card, div, li'))
-                                .map(el => el.innerText ? el.innerText.trim() : '')
-                                .filter(txt => txt.length > 8 && txt.length < 500);
-                        }""")
+                        righe = raccogli_righe_pagina(page)
+                        classif = estrai_classifica_da_testo(righe)
 
-                        nuove_classifiche[girone["id"]] = estrai_classifica_da_testo(righe)
+                        if not classif:
+                            # Prova a cliccare su un eventuale tab o link "Classifica"
+                            try:
+                                tab_cl = page.locator("text=/classifica/i").first
+                                if tab_cl.count() > 0:
+                                    tab_cl.click(timeout=3000)
+                                    page.wait_for_timeout(2000)
+                                    classif = estrai_classifica_da_testo(raccogli_righe_pagina(page))
+                            except Exception:
+                                pass
+
+                        nuove_classifiche[girone["id"]] = classif
 
                         ultima_data_girone = ""
+                        ultima_ora_girone = ""
                         for riga in righe:
                             testo = " | ".join([pulisci_testo(line) for line in riga.split("\n") if pulisci_testo(line)])
                             if not testo:
@@ -643,7 +677,15 @@ def estrai_dati_fipav():
                             data_riga = estrai_data_testuale(testo)
                             if data_riga:
                                 ultima_data_girone = data_riga
-                            info = analizza_gara(testo, data_fallback=ultima_data_girone)
+                            ora_riga = estrai_ora_testuale(testo)
+                            if ora_riga:
+                                ultima_ora_girone = ora_riga
+
+                            info = analizza_gara(
+                                testo,
+                                data_fallback=ultima_data_girone,
+                                ora_fallback=ultima_ora_girone,
+                            )
                             if not info:
                                 continue
                             chiave = (
