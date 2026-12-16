@@ -980,7 +980,7 @@ def raccogli_celle_tabelle(page) -> list:
 
 
 def analizza_pagina_live_sassari(testo: str) -> list:
-    """Legge le gare dalla pagina FIPAV 'Gare di oggi' del C.T. Sassari."""
+    """Legge solo le gare Junior dalla pagina FIPAV 'Gare di oggi' del C.T. Sassari."""
     righe = [pulisci_testo(x) for x in str(testo or "").splitlines()]
     righe = [x for x in righe if x]
     risultati = []
@@ -1003,12 +1003,9 @@ def analizza_pagina_live_sassari(testo: str) -> list:
     for posizione, inizio in enumerate(indici_gare):
         fine = indici_gare[posizione + 1] if posizione + 1 < len(indici_gare) else len(righe)
         blocco = righe[inizio:fine]
-        numero = re.search(r"\d+", blocco[0])
-        if not numero:
+        if not re.search(r"\d+", blocco[0]):
             continue
 
-        # L'intestazione del campionato può trovarsi sulla stessa riga
-        # di "Girone" oppure immediatamente sopra.
         intestazione = ""
         for indice in range(inizio - 1, max(-1, inizio - 7), -1):
             if re.search(r"\bGirone\s+[A-Z0-9]+", righe[indice], re.IGNORECASE):
@@ -1028,31 +1025,39 @@ def analizza_pagina_live_sassari(testo: str) -> list:
              if re.fullmatch(r"[0-3]\s*[–-]\s*[0-3]", riga)),
             None,
         )
+        indice_trattino = next(
+            (i for i, riga in enumerate(blocco)
+             if re.fullmatch(r"[–—-]", riga)),
+            None,
+        )
         indice_parziali = next(
             (i for i, riga in enumerate(blocco)
              if riga.lower().startswith("parziali:")),
             None,
         )
 
-        # Se la gara è appena iniziata FIPAV mostra "–" al posto del
-        # punteggio dei set: in quel caso "Parziali" separa comunque le squadre.
-        separatore = indice_score if indice_score is not None else indice_parziali
+        separatore = indice_score
+        if separatore is None:
+            separatore = indice_trattino if indice_trattino is not None else indice_parziali
         if separatore is None:
             continue
 
         score = ""
         set_casa = set_ospite = 0
         if indice_score is not None:
-            score_match = re.search(r"([0-3])\s*[–-]\s*([0-3])", blocco[indice_score])
-            if not score_match:
+            m_score = re.search(r"([0-3])\s*[–-]\s*([0-3])", blocco[indice_score])
+            if not m_score:
                 continue
-            set_casa, set_ospite = int(score_match.group(1)), int(score_match.group(2))
+            set_casa, set_ospite = int(m_score.group(1)), int(m_score.group(2))
             score = f"{set_casa}-{set_ospite}"
 
-        # La prima squadra precede il punteggio (o la riga dei parziali
-        # se il punteggio set non è ancora disponibile); la seconda segue.
+        # Esclude esplicitamente le righe dell'impianto, che possono
+        # contenere "Palazzetto" e sembrare erroneamente nomi di squadra.
         candidati = []
-        for riga in blocco[max(1, separatore - 5):separatore]:
+        for riga in blocco[max(1, separatore - 6):separatore]:
+            upper = riga.upper()
+            if any(k in upper for k in ("IMPIANTO", "PALAZZETTO", "PALESTRA", "PALASPORT", "VIA ", "PIAZZA ", "VIALE ", "CORSO ")):
+                continue
             if not sembra_non_squadra(riga):
                 candidati.append(pulisci_nome_squadra(riga))
         casa = candidati[-1] if candidati else ""
@@ -1067,6 +1072,11 @@ def analizza_pagina_live_sassari(testo: str) -> list:
         if not casa or not ospite or casa.upper() == ospite.upper():
             continue
 
+        # Il feed Live deve mostrare esclusivamente gare con una squadra Junior.
+        is_junior = any("JUNIOR" in x.upper() for x in (casa, ospite))
+        if not is_junior:
+            continue
+
         data_str = ""
         ora_str = ""
         for riga in blocco:
@@ -1078,27 +1088,20 @@ def analizza_pagina_live_sassari(testo: str) -> list:
         if not data_str:
             continue
 
-        # Legge tutti i parziali, compreso quello ancora in corso (es. 14/14).
+        # Acquisisce la riga dei parziali per intero, inclusi i punti del set in corso.
         parziali = ""
-        testo_blocco = " ".join(blocco)
-        m_parziali = re.search(
-            r"Parziali:\s*(.*?)(?=\s+(?:ASD|SSD|PGS|POL\.|SILVIO|ARBITRI|ARBITRO|eScoreVolley)\b|$)",
-            testo_blocco,
-            re.IGNORECASE,
-        )
-        if m_parziali:
-            contenuto = m_parziali.group(1)
-            coppie = re.findall(r"(\d{1,2})\s*[/–-]\s*(\d{1,2})", contenuto)
+        if indice_parziali is not None:
+            contenuto = blocco[indice_parziali].split(":", 1)[1]
+            coppie = re.findall(r"(\d{1,2})\s*[/–—-]\s*(\d{1,2})", contenuto)
             if coppie:
-                parziali = ", ".join(f"{a}-{b}" for a, b in coppie[:5])
+                parziali = " · ".join(f"{a}-{b}" for a, b in coppie[:5])
 
         finita = max(set_casa, set_ospite) >= 3
-        # Senza punteggio dei set, la presenza di un parziale identifica
-        # comunque una gara in corso; non inventiamo un risultato 0-0.
-        in_corso = not finita and (indice_score is None or bool(parziali) or max(set_casa, set_ospite) < 3)
+        in_corso = not finita and (
+            indice_score is None or bool(parziali) or max(set_casa, set_ospite) < 3
+        )
         stato = "finita" if finita else "live" if in_corso else "prossima"
         girone = GIRONI_MAP[girone_id]
-        timestamp = calcola_timestamp(data_str, ora_str)
 
         risultati.append({
             "girone_id": girone_id,
@@ -1112,9 +1115,9 @@ def analizza_pagina_live_sassari(testo: str) -> list:
             "parziali": parziali,
             "stato_gara": stato,
             "is_live": in_corso,
-            "is_junior": any("JUNIOR" in x.upper() for x in (casa, ospite)),
+            "is_junior": True,
             "is_passata_senza_referto": False,
-            "timestamp": timestamp,
+            "timestamp": calcola_timestamp(data_str, ora_str),
         })
 
     return risultati
