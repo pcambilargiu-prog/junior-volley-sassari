@@ -1299,6 +1299,7 @@ def estrai_dati_fipav():
                     gare_live_regionali = analizza_pagina_live_sassari(
                         testo_live_regionale, solo_serie_d=True
                     )
+                    diagnostica_live["regionale"]["gare_riconosciute"] = len(gare_live_regionali)
                     for gara_live in gare_live_regionali:
                         chiave_live = (
                             gara_live["girone_id"],
