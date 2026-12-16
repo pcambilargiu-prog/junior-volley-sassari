@@ -1243,7 +1243,7 @@ def estrai_dati_fipav():
 
                 # Fonte dedicata alle partite del giorno e ai punteggi Live del C.T. Sassari.
                 try:
-                    page.goto("https://public.fipavonline.it/live?comi=19094",
+                    page.goto(f"https://public.fipavonline.it/live?comi=19094&_={int(time.time())}",
                               wait_until="domcontentloaded", timeout=35000)
                     page.wait_for_timeout(6500)
                     testo_live = page.locator("body").inner_text(timeout=10000)
@@ -1274,7 +1274,7 @@ def estrai_dati_fipav():
 
                 # Fonte Live regionale: la Serie D Femminile appartiene al Comitato Regionale Sardegna.
                 try:
-                    page.goto("https://public.fipavonline.it/live?comi=19000",
+                    page.goto(f"https://public.fipavonline.it/live?comi=19000&_={int(time.time())}",
                               wait_until="domcontentloaded", timeout=35000)
                     page.wait_for_timeout(6500)
                     testo_live_regionale = page.locator("body").inner_text(timeout=10000)
