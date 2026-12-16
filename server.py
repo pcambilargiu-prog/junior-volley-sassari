@@ -420,7 +420,7 @@ def analizza_gara(testo: str, data_fallback: str = "", ora_fallback: str = "") -
 
     parziali_str = estrai_parziali(testo)
     if not score_str and parziali_str:
-        coppie = re.findall(r"(\d{1,2})-(\d{1,2})", parziali_str)
+        coppie = re.findall(r"(\d{1,2})\s*[/–-]\s*(\d{1,2})", parziali_str)
         if len(coppie) >= 3:
             sc, so = 0, 0
             for c_str, o_str in coppie:
@@ -453,7 +453,7 @@ def analizza_gara(testo: str, data_fallback: str = "", ora_fallback: str = "") -
     # FIPAV può mostrare il punteggio dei set (es. 0-1) insieme
     # al parziale del set in corso (es. 24-14), senza la parola LIVE.
     # In questo caso il numero di parziali supera quello dei set già conclusi.
-    coppie_parziali = re.findall(r"(\d{1,2})\s*[-–]\s*(\d{1,2})", parziali_str)
+    coppie_parziali = re.findall(r"(\d{1,2})\s*[/–-]\s*(\d{1,2})", parziali_str)
     set_conclusi = 0
     if score_str:
         m_set = re.fullmatch(r"([0-3])\s*[-–]\s*([0-3])", score_str)
@@ -467,12 +467,22 @@ def analizza_gara(testo: str, data_fallback: str = "", ora_fallback: str = "") -
         if not ultimo_set_finito:
             is_live = True
 
-    if is_live:
-        stato_gara = "live"
-    elif score_str or parziali_str:
+    # Una gara è conclusa solo quando una squadra ha vinto almeno 3 set.
+    # Un punteggio dei set inferiore a 3, o i soli punti del set in corso,
+    # indicano una partita ancora da giocare/live, mai una gara conclusa.
+    m_score_finale = re.fullmatch(r"([0-3])\s*[-–]\s*([0-3])", score_str) if score_str else None
+    set_casa_finali = int(m_score_finale.group(1)) if m_score_finale else 0
+    set_ospite_finali = int(m_score_finale.group(2)) if m_score_finale else 0
+
+    if m_score_finale and max(set_casa_finali, set_ospite_finali) >= 3:
         stato_gara = "finita"
+        is_live = False
+    elif is_live or score_str or parziali_str:
+        stato_gara = "live"
+        is_live = True
     else:
         stato_gara = "prossima"
+        is_live = False
 
     is_passata_senza_referto = (
         stato_gara == "prossima"
