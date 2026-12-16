@@ -849,6 +849,10 @@ def costruisci_html(
     ha_dati = bool(gare_all) or any(bool(v) for v in classifiche.values())
     if not ha_dati:
         righe.append("  <meta http-equiv='refresh' content='5' />")
+    else:
+        # La pagina è HTML generato lato server: ricaricala periodicamente
+        # per mostrare i nuovi dati della cache senza intervento manuale.
+        righe.append("  <meta http-equiv='refresh' content='30' />")
 
     jr_flag = "1" if solo_junior else "0"
     jr_toggle = "0" if solo_junior else "1"
