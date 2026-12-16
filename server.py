@@ -449,6 +449,24 @@ def analizza_gara(testo: str, data_fallback: str = "", ora_fallback: str = "") -
         k in upper
         for k in ["IN CORSO", "LIVE", "SET 1", "SET 2", "SET 3", "SET 4", "SET 5"]
     )
+
+    # FIPAV può mostrare il punteggio dei set (es. 0-1) insieme
+    # al parziale del set in corso (es. 24-14), senza la parola LIVE.
+    # In questo caso il numero di parziali supera quello dei set già conclusi.
+    coppie_parziali = re.findall(r"(\d{1,2})\s*[-–]\s*(\d{1,2})", parziali_str)
+    set_conclusi = 0
+    if score_str:
+        m_set = re.fullmatch(r"([0-3])\s*[-–]\s*([0-3])", score_str)
+        if m_set:
+            set_conclusi = int(m_set.group(1)) + int(m_set.group(2))
+
+    if not is_live and coppie_parziali and len(coppie_parziali) > set_conclusi:
+        ultimo_a, ultimo_b = (int(n) for n in coppie_parziali[-1])
+        obiettivo_set = 15 if set_conclusi == 4 else 25
+        ultimo_set_finito = max(ultimo_a, ultimo_b) >= obiettivo_set and abs(ultimo_a - ultimo_b) >= 2
+        if not ultimo_set_finito:
+            is_live = True
+
     if is_live:
         stato_gara = "live"
     elif score_str or parziali_str:
