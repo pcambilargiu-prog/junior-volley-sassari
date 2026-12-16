@@ -1087,16 +1087,13 @@ def analizza_pagina_live_sassari(testo: str, solo_serie_d: bool = False) -> list
         if not casa or not ospite or casa.upper() == ospite.upper():
             continue
 
-        # Per il C.T. Sassari manteniamo il filtro già esistente.
-        # Per la Serie D regionale raccogliamo il girone e mostriamo tutte le sue gare,
-        # purché nel medesimo girone sia presente una squadra Junior.
+        # La data e l'ora sono pubblicate da FIPAV prima della riga "Gara",
+        # quindi vanno cercate anche nelle righe immediatamente precedenti.
         is_junior = "JUNIOR" in " ".join(blocco).upper()
-        if not solo_serie_d and not is_junior:
-            continue
-
         data_str = ""
         ora_str = ""
-        for riga in blocco:
+        righe_contesto = righe[max(0, inizio - 4):inizio] + blocco
+        for riga in righe_contesto:
             data_estratta = estrai_data_testuale(riga)
             if data_estratta:
                 data_str = data_estratta
@@ -1138,15 +1135,16 @@ def analizza_pagina_live_sassari(testo: str, solo_serie_d: bool = False) -> list
             "_gruppo_live": intestazione,
         })
 
-    if solo_serie_d:
-        gruppi_con_junior = {
-            gara["_gruppo_live"] for gara in risultati
-            if gara.get("is_junior")
-        }
-        risultati = [
-            gara for gara in risultati
-            if gara["_gruppo_live"] in gruppi_con_junior
-        ]
+    # In entrambe le fonti mostriamo tutte le gare dei gironi
+    # in cui compare almeno una squadra Junior, non soltanto la gara Junior.
+    gruppi_con_junior = {
+        gara["_gruppo_live"] for gara in risultati
+        if gara.get("is_junior")
+    }
+    risultati = [
+        gara for gara in risultati
+        if gara["_gruppo_live"] in gruppi_con_junior
+    ]
     for gara in risultati:
         gara.pop("_gruppo_live", None)
     return risultati
