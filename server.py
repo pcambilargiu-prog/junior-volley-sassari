@@ -996,6 +996,64 @@ def raccogli_celle_tabelle(page) -> list:
 
 
 
+def diagnostica_blocchi_live(testo: str, solo_serie_d: bool = False) -> dict:
+    """Mostra perché i blocchi FIPAV vengono eventualmente scartati."""
+    righe = [pulisci_testo(x) for x in str(testo or "").splitlines()]
+    righe = [x for x in righe if x]
+    categorie = [(r"SERIE\s+D", "64141")] if solo_serie_d else [
+        (r"\bU\s*19\s*F?\b", "64514"), (r"\bU\s*17\s*F?\b", "64646"),
+        (r"\bU\s*15\s*F?\b", "64530"), (r"\bU\s*14\s*F?\b", "64549"),
+        (r"SERIE\s+D", "64141"),
+        (r"2\s*[ªA]\s*DIVISIONE|SECONDA\s+DIVISIONE", "64617"),
+        (r"3\s*[ªA]\s*DIVISIONE|TERZA\s+DIVISIONE", "64512"),
+    ]
+    indici = [i for i, x in enumerate(righe) if re.match(r"^Gara\s+\d+\b", x, re.I)]
+    dettagli = []
+    for pos, inizio in enumerate(indici):
+        fine = indici[pos + 1] if pos + 1 < len(indici) else len(righe)
+        blocco = righe[inizio:fine]
+        intestazione = ""
+        for indice in range(inizio - 1, max(-1, inizio - 7), -1):
+            if re.search(r"\bGirone\s+[A-Z0-9]+", righe[indice], re.I):
+                intestazione = " ".join(righe[max(0, indice - 2):indice + 1])
+                break
+        gid = next((g for p, g in categorie if re.search(p, intestazione, re.I)), "")
+        score_i = next((i for i, x in enumerate(blocco) if re.fullmatch(r"[0-3]\s*[–-]\s*[0-3]", x)), None)
+        dash_i = next((i for i, x in enumerate(blocco) if re.fullmatch(r"[–—-]", x)), None)
+        parz_i = next((i for i, x in enumerate(blocco) if x.lower().startswith("parziali:")), None)
+        sep = score_i if score_i is not None else (dash_i if dash_i is not None else parz_i)
+        casa = ospite = data = ""
+        if sep is not None:
+            candidati = []
+            for x in blocco[max(1, sep - 6):sep]:
+                up = x.upper()
+                if any(k in up for k in ("IMPIANTO", "PALAZZETTO", "PALESTRA", "PALASPORT", "VIA ", "PIAZZA ", "VIALE ", "CORSO ")):
+                    continue
+                if not sembra_non_squadra(x):
+                    candidati.append(pulisci_nome_squadra(x))
+            casa = candidati[-1] if candidati else ""
+            for x in blocco[sep + 1:]:
+                if x.lower().startswith(("parziali:", "escore", "arbitri", "arbitro")):
+                    continue
+                if not sembra_non_squadra(x):
+                    ospite = pulisci_nome_squadra(x)
+                    break
+        for x in righe[max(0, inizio - 4):inizio] + blocco:
+            data = estrai_data_testuale(x)
+            if data:
+                break
+        if not gid: motivo = "categoria/girone non riconosciuto"
+        elif sep is None: motivo = "punteggio/separatore non trovato"
+        elif not casa or not ospite: motivo = "nomi squadre non riconosciuti"
+        elif not data: motivo = "data non riconosciuta"
+        else: motivo = "struttura riconosciuta"
+        dettagli.append({"gara": blocco[0], "intestazione": intestazione, "girone_id": gid,
+                         "score": blocco[score_i] if score_i is not None else "",
+                         "casa": casa, "ospite": ospite, "data": data, "esito": motivo,
+                         "estratto": " | ".join(blocco[:16])[:900]})
+    return {"blocchi_gara": len(indici), "dettagli": dettagli[:8]}
+
+
 def analizza_pagina_live_sassari(testo: str, solo_serie_d: bool = False) -> list:
     """Legge le gare Live FIPAV del C.T. Sassari o, se richiesto, la sola Serie D regionale."""
     righe = [pulisci_testo(x) for x in str(testo or "").splitlines()]
@@ -1264,6 +1322,7 @@ def estrai_dati_fipav():
                     }
                     gare_live = analizza_pagina_live_sassari(testo_live)
                     diagnostica_live["sassari"]["gare_riconosciute"] = len(gare_live)
+                    diagnostica_live["sassari"]["analisi_blocchi"] = diagnostica_blocchi_live(testo_live)
                     for gara_live in gare_live:
                         chiave_live = (
                             gara_live["girone_id"],
@@ -1305,6 +1364,7 @@ def estrai_dati_fipav():
                         testo_live_regionale, solo_serie_d=True
                     )
                     diagnostica_live["regionale"]["gare_riconosciute"] = len(gare_live_regionali)
+                    diagnostica_live["regionale"]["analisi_blocchi"] = diagnostica_blocchi_live(testo_live_regionale, solo_serie_d=True)
                     for gara_live in gare_live_regionali:
                         chiave_live = (
                             gara_live["girone_id"],
