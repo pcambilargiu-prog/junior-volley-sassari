@@ -1245,7 +1245,7 @@ def estrai_dati_fipav():
                 try:
                     page.goto("https://public.fipavonline.it/live?comi=19094",
                               wait_until="domcontentloaded", timeout=35000)
-                    page.wait_for_timeout(3500)
+                    page.wait_for_timeout(6500)
                     testo_live = page.locator("body").inner_text(timeout=10000)
                     gare_live = analizza_pagina_live_sassari(testo_live)
                     for gara_live in gare_live:
@@ -1276,7 +1276,7 @@ def estrai_dati_fipav():
                 try:
                     page.goto("https://public.fipavonline.it/live?comi=19000",
                               wait_until="domcontentloaded", timeout=35000)
-                    page.wait_for_timeout(3500)
+                    page.wait_for_timeout(6500)
                     testo_live_regionale = page.locator("body").inner_text(timeout=10000)
                     gare_live_regionali = analizza_pagina_live_sassari(
                         testo_live_regionale, solo_serie_d=True
