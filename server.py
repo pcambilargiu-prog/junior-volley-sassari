@@ -1005,10 +1005,10 @@ def analizza_pagina_live_sassari(testo: str, solo_serie_d: bool = False) -> list
     categorie = [
         (r"SERIE\s+D", "64141"),
     ] if solo_serie_d else [
-        (r"\bU\s*19", "64514"),
-        (r"\bU\s*17", "64646"),
-        (r"\bU\s*15", "64530"),
-        (r"\bU\s*14", "64549"),
+        (r"\bU\s*19\s*F?\b", "64514"),
+        (r"\bU\s*17\s*F?\b", "64646"),
+        (r"\bU\s*15\s*F?\b", "64530"),
+        (r"\bU\s*14\s*F?\b", "64549"),
         (r"SERIE\s+D", "64141"),
         (r"2\s*[ªA]\s*DIVISIONE|SECONDA\s+DIVISIONE", "64617"),
         (r"3\s*[ªA]\s*DIVISIONE|TERZA\s+DIVISIONE", "64512"),
@@ -1109,7 +1109,10 @@ def analizza_pagina_live_sassari(testo: str, solo_serie_d: bool = False) -> list
         # Acquisisce la riga dei parziali per intero, inclusi i punti del set in corso.
         parziali = ""
         if indice_parziali is not None:
-            contenuto = blocco[indice_parziali].split(":", 1)[1]
+            contenuto = blocco[indice_parziali].split(":", 1)[1].strip()
+            # FIPAV può pubblicare "Parziali:" e i punteggi nella riga seguente.
+            if not contenuto and indice_parziali + 1 < len(blocco):
+                contenuto = blocco[indice_parziali + 1]
             coppie = re.findall(r"(\d{1,2})\s*[/–—-]\s*(\d{1,2})", contenuto)
             if coppie:
                 parziali = " · ".join(f"{a}-{b}" for a, b in coppie[:5])
