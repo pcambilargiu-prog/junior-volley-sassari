@@ -1129,7 +1129,7 @@ def analizza_pagina_live_sassari(testo: str, solo_serie_d: bool = False) -> list
             "parziali": parziali,
             "stato_gara": stato,
             "is_live": in_corso,
-            "is_junior": True,
+            "is_junior": is_junior,
             "is_passata_senza_referto": False,
             "timestamp": calcola_timestamp(data_str, ora_str),
             "_gruppo_live": intestazione,
