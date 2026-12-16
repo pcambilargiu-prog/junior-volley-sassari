@@ -116,6 +116,9 @@ cache_dati = {
     "stato": "In attesa di avvio...",
 }
 
+# Ultima lettura diagnostica delle due pagine Live FIPAV.
+diagnostica_live = {"sassari": {}, "regionale": {}}
+
 PAROLE_SCARTO_RIGA = [
     "COMITATO REGIONALE",
     "COMITATO TERRITORIALE",
@@ -1247,7 +1250,15 @@ def estrai_dati_fipav():
                               wait_until="domcontentloaded", timeout=35000)
                     page.wait_for_timeout(6500)
                     testo_live = page.locator("body").inner_text(timeout=10000)
+                    diagnostica_live["sassari"] = {
+                        "letto_il": ora_italia().strftime("%d/%m/%Y %H:%M:%S"),
+                        "url": "https://public.fipavonline.it/live?comi=19094",
+                        "caratteri": len(testo_live),
+                        "righe": len(testo_live.splitlines()),
+                        "anteprima": testo_live[:1400],
+                    }
                     gare_live = analizza_pagina_live_sassari(testo_live)
+                    diagnostica_live["sassari"]["gare_riconosciute"] = len(gare_live)
                     for gara_live in gare_live:
                         chiave_live = (
                             gara_live["girone_id"],
@@ -1278,6 +1289,13 @@ def estrai_dati_fipav():
                               wait_until="domcontentloaded", timeout=35000)
                     page.wait_for_timeout(6500)
                     testo_live_regionale = page.locator("body").inner_text(timeout=10000)
+                    diagnostica_live["regionale"] = {
+                        "letto_il": ora_italia().strftime("%d/%m/%Y %H:%M:%S"),
+                        "url": "https://public.fipavonline.it/live?comi=19000",
+                        "caratteri": len(testo_live_regionale),
+                        "righe": len(testo_live_regionale.splitlines()),
+                        "anteprima": testo_live_regionale[:1400],
+                    }
                     gare_live_regionali = analizza_pagina_live_sassari(
                         testo_live_regionale, solo_serie_d=True
                     )
@@ -1412,6 +1430,12 @@ def home():
 def api_risultati():
     garantisci_scraper()
     return jsonify(cache_dati)
+
+
+@app.route("/api/diagnostica-live")
+def api_diagnostica_live():
+    garantisci_scraper()
+    return jsonify(diagnostica_live)
 
 
 if __name__ == "__main__":
