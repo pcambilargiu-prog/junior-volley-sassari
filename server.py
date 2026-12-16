@@ -751,6 +751,7 @@ def costruisci_html(
     finita_gare = sorted(
         [g for g in filtrate if g.get("stato_gara") == "finita"],
         key=lambda x: x.get("timestamp", float("inf")),
+        reverse=True,
     )
     prossime_gare = sorted(
         [g for g in filtrate if g.get("stato_gara") == "prossima"],
@@ -946,11 +947,11 @@ def costruisci_html(
         if not squadra_val:
             righe.extend(render_sezione_html("In corso / Live", live_gare))
         if sez_val == "giocate":
-            righe.extend(render_sezione_html("Partite già giocate (ordine crescente di data)", finita_gare))
+            righe.extend(render_sezione_html("Partite già giocate (dalle più recenti)", finita_gare))
         elif sez_val == "da_giocare":
             righe.extend(render_sezione_html("Partite da giocare (ordine crescente di data)", prossime_gare))
         else:
-            righe.extend(render_sezione_html("Partite già giocate (ordine crescente di data)", finita_gare))
+            righe.extend(render_sezione_html("Partite già giocate (dalle più recenti)", finita_gare))
             if not squadra_val:
                 righe.extend(render_sezione_html("Partite da giocare (ordine crescente di data)", prossime_gare))
 
