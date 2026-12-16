@@ -1073,7 +1073,7 @@ def analizza_pagina_live_sassari(testo: str) -> list:
             continue
 
         # Il feed Live deve mostrare esclusivamente gare con una squadra Junior.
-        is_junior = any("JUNIOR" in x.upper() for x in (casa, ospite))
+        is_junior = "JUNIOR" in " ".join(blocco).upper()
         if not is_junior:
             continue
 
