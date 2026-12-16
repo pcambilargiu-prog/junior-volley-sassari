@@ -1007,10 +1007,12 @@ def analizza_pagina_live_sassari(testo: str) -> list:
         if not numero:
             continue
 
+        # L'intestazione del campionato può trovarsi sulla stessa riga
+        # di "Girone" oppure immediatamente sopra.
         intestazione = ""
-        for precedente in reversed(righe[:inizio]):
-            if re.search(r"\bGirone\s+[A-Z0-9]+", precedente, re.IGNORECASE):
-                intestazione = precedente
+        for indice in range(inizio - 1, max(-1, inizio - 7), -1):
+            if re.search(r"\bGirone\s+[A-Z0-9]+", righe[indice], re.IGNORECASE):
+                intestazione = " ".join(righe[max(0, indice - 2):indice + 1])
                 break
 
         girone_id = ""
@@ -1026,25 +1028,37 @@ def analizza_pagina_live_sassari(testo: str) -> list:
              if re.fullmatch(r"[0-3]\s*[–-]\s*[0-3]", riga)),
             None,
         )
-        if indice_score is None:
+        indice_parziali = next(
+            (i for i, riga in enumerate(blocco)
+             if riga.lower().startswith("parziali:")),
+            None,
+        )
+
+        # Se la gara è appena iniziata FIPAV mostra "–" al posto del
+        # punteggio dei set: in quel caso "Parziali" separa comunque le squadre.
+        separatore = indice_score if indice_score is not None else indice_parziali
+        if separatore is None:
             continue
 
-        score_match = re.search(r"([0-3])\s*[–-]\s*([0-3])", blocco[indice_score])
-        if not score_match:
-            continue
-        set_casa, set_ospite = int(score_match.group(1)), int(score_match.group(2))
-        score = f"{set_casa}-{set_ospite}"
+        score = ""
+        set_casa = set_ospite = 0
+        if indice_score is not None:
+            score_match = re.search(r"([0-3])\s*[–-]\s*([0-3])", blocco[indice_score])
+            if not score_match:
+                continue
+            set_casa, set_ospite = int(score_match.group(1)), int(score_match.group(2))
+            score = f"{set_casa}-{set_ospite}"
 
-        # Nella scheda FIPAV la prima squadra precede il punteggio
-        # e la seconda lo segue; sede, arbitri e metadati vengono esclusi.
+        # La prima squadra precede il punteggio (o la riga dei parziali
+        # se il punteggio set non è ancora disponibile); la seconda segue.
         candidati = []
-        for riga in blocco[max(1, indice_score - 4):indice_score]:
+        for riga in blocco[max(1, separatore - 5):separatore]:
             if not sembra_non_squadra(riga):
                 candidati.append(pulisci_nome_squadra(riga))
         casa = candidati[-1] if candidati else ""
 
         ospite = ""
-        for riga in blocco[indice_score + 1:]:
+        for riga in blocco[separatore + 1:]:
             if riga.lower().startswith(("parziali:", "escore", "arbitri", "arbitro")):
                 continue
             if not sembra_non_squadra(riga):
@@ -1064,17 +1078,25 @@ def analizza_pagina_live_sassari(testo: str) -> list:
         if not data_str:
             continue
 
+        # Legge tutti i parziali, compreso quello ancora in corso (es. 14/14).
         parziali = ""
-        for riga in blocco:
-            if riga.lower().startswith("parziali:"):
-                contenuto = riga.split(":", 1)[1]
-                coppie = re.findall(r"(\d{1,2})\s*[/–-]\s*(\d{1,2})", contenuto)
-                if coppie:
-                    parziali = ", ".join(f"{a}-{b}" for a, b in coppie[:5])
-                break
+        testo_blocco = " ".join(blocco)
+        m_parziali = re.search(
+            r"Parziali:\s*(.*?)(?=\s+(?:ASD|SSD|PGS|POL\.|SILVIO|ARBITRI|ARBITRO|eScoreVolley)\b|$)",
+            testo_blocco,
+            re.IGNORECASE,
+        )
+        if m_parziali:
+            contenuto = m_parziali.group(1)
+            coppie = re.findall(r"(\d{1,2})\s*[/–-]\s*(\d{1,2})", contenuto)
+            if coppie:
+                parziali = ", ".join(f"{a}-{b}" for a, b in coppie[:5])
 
         finita = max(set_casa, set_ospite) >= 3
-        stato = "finita" if finita else "live"
+        # Senza punteggio dei set, la presenza di un parziale identifica
+        # comunque una gara in corso; non inventiamo un risultato 0-0.
+        in_corso = not finita and (indice_score is None or bool(parziali) or max(set_casa, set_ospite) < 3)
+        stato = "finita" if finita else "live" if in_corso else "prossima"
         girone = GIRONI_MAP[girone_id]
         timestamp = calcola_timestamp(data_str, ora_str)
 
@@ -1089,7 +1111,7 @@ def analizza_pagina_live_sassari(testo: str) -> list:
             "score": score,
             "parziali": parziali,
             "stato_gara": stato,
-            "is_live": not finita,
+            "is_live": in_corso,
             "is_junior": any("JUNIOR" in x.upper() for x in (casa, ospite)),
             "is_passata_senza_referto": False,
             "timestamp": timestamp,
