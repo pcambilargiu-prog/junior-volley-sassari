@@ -978,6 +978,125 @@ def raccogli_celle_tabelle(page) -> list:
     }""")
 
 
+
+def analizza_pagina_live_sassari(testo: str) -> list:
+    """Legge le gare dalla pagina FIPAV 'Gare di oggi' del C.T. Sassari."""
+    righe = [pulisci_testo(x) for x in str(testo or "").splitlines()]
+    righe = [x for x in righe if x]
+    risultati = []
+
+    categorie = [
+        (r"\\bU\\s*19", "64514"),
+        (r"\\bU\\s*17", "64646"),
+        (r"\\bU\\s*15", "64530"),
+        (r"\\bU\\s*14", "64549"),
+        (r"SERIE\\s+D", "64141"),
+        (r"2\\s*[ªA]\\s*DIVISIONE|SECONDA\\s+DIVISIONE", "64617"),
+        (r"3\\s*[ªA]\\s*DIVISIONE|TERZA\\s+DIVISIONE", "64512"),
+    ]
+
+    indici_gare = [
+        i for i, riga in enumerate(righe)
+        if re.match(r"^Gara\\s+\\d+\\b", riga, re.IGNORECASE)
+    ]
+
+    for posizione, inizio in enumerate(indici_gare):
+        fine = indici_gare[posizione + 1] if posizione + 1 < len(indici_gare) else len(righe)
+        blocco = righe[inizio:fine]
+        numero = re.search(r"\\d+", blocco[0])
+        if not numero:
+            continue
+
+        intestazione = ""
+        for precedente in reversed(righe[:inizio]):
+            if re.search(r"\\bGirone\\s+[A-Z0-9]+", precedente, re.IGNORECASE):
+                intestazione = precedente
+                break
+
+        girone_id = ""
+        for pattern, gid in categorie:
+            if re.search(pattern, intestazione, re.IGNORECASE):
+                girone_id = gid
+                break
+        if not girone_id:
+            continue
+
+        indice_score = next(
+            (i for i, riga in enumerate(blocco)
+             if re.fullmatch(r"[0-3]\\s*[–-]\\s*[0-3]", riga)),
+            None,
+        )
+        if indice_score is None:
+            continue
+
+        score_match = re.search(r"([0-3])\\s*[–-]\\s*([0-3])", blocco[indice_score])
+        if not score_match:
+            continue
+        set_casa, set_ospite = int(score_match.group(1)), int(score_match.group(2))
+        score = f"{set_casa}-{set_ospite}"
+
+        # Nella scheda FIPAV la prima squadra precede il punteggio
+        # e la seconda lo segue; sede, arbitri e metadati vengono esclusi.
+        candidati = []
+        for riga in blocco[max(1, indice_score - 4):indice_score]:
+            if not sembra_non_squadra(riga):
+                candidati.append(pulisci_nome_squadra(riga))
+        casa = candidati[-1] if candidati else ""
+
+        ospite = ""
+        for riga in blocco[indice_score + 1:]:
+            if riga.lower().startswith(("parziali:", "escore", "arbitri", "arbitro")):
+                continue
+            if not sembra_non_squadra(riga):
+                ospite = pulisci_nome_squadra(riga)
+                break
+        if not casa or not ospite or casa.upper() == ospite.upper():
+            continue
+
+        data_str = ""
+        ora_str = ""
+        for riga in blocco:
+            data_estratta = estrai_data_testuale(riga)
+            if data_estratta:
+                data_str = data_estratta
+                ora_str = estrai_ora_testuale(riga)
+                break
+        if not data_str:
+            continue
+
+        parziali = ""
+        for riga in blocco:
+            if riga.lower().startswith("parziali:"):
+                contenuto = riga.split(":", 1)[1]
+                coppie = re.findall(r"(\\d{1,2})\\s*[/–-]\\s*(\\d{1,2})", contenuto)
+                if coppie:
+                    parziali = ", ".join(f"{a}-{b}" for a, b in coppie[:5])
+                break
+
+        finita = max(set_casa, set_ospite) >= 3
+        stato = "finita" if finita else "live"
+        girone = GIRONI_MAP[girone_id]
+        timestamp = calcola_timestamp(data_str, ora_str)
+
+        risultati.append({
+            "girone_id": girone_id,
+            "campionato": girone["nome"],
+            "campionato_short": girone["short"],
+            "data": data_str,
+            "ora": ora_str,
+            "casa": casa,
+            "ospite": ospite,
+            "score": score,
+            "parziali": parziali,
+            "stato_gara": stato,
+            "is_live": not finita,
+            "is_junior": any("JUNIOR" in x.upper() for x in (casa, ospite)),
+            "is_passata_senza_referto": False,
+            "timestamp": timestamp,
+        })
+
+    return risultati
+
 def estrai_dati_fipav():
     global cache_dati
     cache_dati["stato"] = "Sincronizzazione in corso..."
@@ -1069,6 +1188,38 @@ def estrai_dati_fipav():
                             })
                     except Exception as e_girone:
                         print(f"[ERRORE GIRONE {girone['id']}] {e_girone}", flush=True)
+
+
+                # Fonte dedicata alle partite del giorno e ai punteggi Live del C.T. Sassari.
+                try:
+                    page.goto("https://public.fipavonline.it/live?comi=19094",
+                              wait_until="domcontentloaded", timeout=35000)
+                    page.wait_for_timeout(3500)
+                    testo_live = page.locator("body").inner_text(timeout=10000)
+                    gare_live = analizza_pagina_live_sassari(testo_live)
+                    for gara_live in gare_live:
+                        chiave_live = (
+                            gara_live["girone_id"],
+                            chiave_confronto_squadra(gara_live["casa"]),
+                            chiave_confronto_squadra(gara_live["ospite"]),
+                            gara_live["data"],
+                        )
+                        sostituita = False
+                        for idx, gara_esistente in enumerate(nuove_gare):
+                            chiave_esistente = (
+                                gara_esistente["girone_id"],
+                                chiave_confronto_squadra(gara_esistente["casa"]),
+                                chiave_confronto_squadra(gara_esistente["ospite"]),
+                                gara_esistente["data"],
+                            )
+                            if chiave_esistente == chiave_live:
+                                nuove_gare[idx] = gara_live
+                                sostituita = True
+                                break
+                        if not sostituita:
+                            nuove_gare.append(gara_live)
+                except Exception as e_live:
+                    print(f"[ERRORE LIVE SASSARI] {e_live}", flush=True)
 
             nuove_gare.sort(key=lambda g: g["timestamp"])
             cache_dati = {
