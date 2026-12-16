@@ -986,30 +986,30 @@ def analizza_pagina_live_sassari(testo: str) -> list:
     risultati = []
 
     categorie = [
-        (r"\\bU\\s*19", "64514"),
-        (r"\\bU\\s*17", "64646"),
-        (r"\\bU\\s*15", "64530"),
-        (r"\\bU\\s*14", "64549"),
-        (r"SERIE\\s+D", "64141"),
-        (r"2\\s*[ªA]\\s*DIVISIONE|SECONDA\\s+DIVISIONE", "64617"),
-        (r"3\\s*[ªA]\\s*DIVISIONE|TERZA\\s+DIVISIONE", "64512"),
+        (r"\bU\s*19", "64514"),
+        (r"\bU\s*17", "64646"),
+        (r"\bU\s*15", "64530"),
+        (r"\bU\s*14", "64549"),
+        (r"SERIE\s+D", "64141"),
+        (r"2\s*[ªA]\s*DIVISIONE|SECONDA\s+DIVISIONE", "64617"),
+        (r"3\s*[ªA]\s*DIVISIONE|TERZA\s+DIVISIONE", "64512"),
     ]
 
     indici_gare = [
         i for i, riga in enumerate(righe)
-        if re.match(r"^Gara\\s+\\d+\\b", riga, re.IGNORECASE)
+        if re.match(r"^Gara\s+\d+\b", riga, re.IGNORECASE)
     ]
 
     for posizione, inizio in enumerate(indici_gare):
         fine = indici_gare[posizione + 1] if posizione + 1 < len(indici_gare) else len(righe)
         blocco = righe[inizio:fine]
-        numero = re.search(r"\\d+", blocco[0])
+        numero = re.search(r"\d+", blocco[0])
         if not numero:
             continue
 
         intestazione = ""
         for precedente in reversed(righe[:inizio]):
-            if re.search(r"\\bGirone\\s+[A-Z0-9]+", precedente, re.IGNORECASE):
+            if re.search(r"\bGirone\s+[A-Z0-9]+", precedente, re.IGNORECASE):
                 intestazione = precedente
                 break
 
@@ -1023,13 +1023,13 @@ def analizza_pagina_live_sassari(testo: str) -> list:
 
         indice_score = next(
             (i for i, riga in enumerate(blocco)
-             if re.fullmatch(r"[0-3]\\s*[–-]\\s*[0-3]", riga)),
+             if re.fullmatch(r"[0-3]\s*[–-]\s*[0-3]", riga)),
             None,
         )
         if indice_score is None:
             continue
 
-        score_match = re.search(r"([0-3])\\s*[–-]\\s*([0-3])", blocco[indice_score])
+        score_match = re.search(r"([0-3])\s*[–-]\s*([0-3])", blocco[indice_score])
         if not score_match:
             continue
         set_casa, set_ospite = int(score_match.group(1)), int(score_match.group(2))
@@ -1068,7 +1068,7 @@ def analizza_pagina_live_sassari(testo: str) -> list:
         for riga in blocco:
             if riga.lower().startswith("parziali:"):
                 contenuto = riga.split(":", 1)[1]
-                coppie = re.findall(r"(\\d{1,2})\\s*[/–-]\\s*(\\d{1,2})", contenuto)
+                coppie = re.findall(r"(\d{1,2})\s*[/–-]\s*(\d{1,2})", contenuto)
                 if coppie:
                     parziali = ", ".join(f"{a}-{b}" for a, b in coppie[:5])
                 break
