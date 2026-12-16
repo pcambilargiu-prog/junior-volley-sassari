@@ -989,13 +989,15 @@ def raccogli_celle_tabelle(page) -> list:
 
 
 
-def analizza_pagina_live_sassari(testo: str) -> list:
-    """Legge solo le gare Junior dalla pagina FIPAV 'Gare di oggi' del C.T. Sassari."""
+def analizza_pagina_live_sassari(testo: str, solo_serie_d: bool = False) -> list:
+    """Legge le gare Live FIPAV del C.T. Sassari o, se richiesto, la sola Serie D regionale."""
     righe = [pulisci_testo(x) for x in str(testo or "").splitlines()]
     righe = [x for x in righe if x]
     risultati = []
 
     categorie = [
+        (r"SERIE\s+D", "64141"),
+    ] if solo_serie_d else [
         (r"\bU\s*19", "64514"),
         (r"\bU\s*17", "64646"),
         (r"\bU\s*15", "64530"),
@@ -1082,9 +1084,11 @@ def analizza_pagina_live_sassari(testo: str) -> list:
         if not casa or not ospite or casa.upper() == ospite.upper():
             continue
 
-        # Il feed Live deve mostrare esclusivamente gare con una squadra Junior.
+        # Per il C.T. Sassari manteniamo il filtro già esistente.
+        # Per la Serie D regionale raccogliamo il girone e mostriamo tutte le sue gare,
+        # purché nel medesimo girone sia presente una squadra Junior.
         is_junior = "JUNIOR" in " ".join(blocco).upper()
-        if not is_junior:
+        if not solo_serie_d and not is_junior:
             continue
 
         data_str = ""
@@ -1128,8 +1132,20 @@ def analizza_pagina_live_sassari(testo: str) -> list:
             "is_junior": True,
             "is_passata_senza_referto": False,
             "timestamp": calcola_timestamp(data_str, ora_str),
+            "_gruppo_live": intestazione,
         })
 
+    if solo_serie_d:
+        gruppi_con_junior = {
+            gara["_gruppo_live"] for gara in risultati
+            if gara.get("is_junior")
+        }
+        risultati = [
+            gara for gara in risultati
+            if gara["_gruppo_live"] in gruppi_con_junior
+        ]
+    for gara in risultati:
+        gara.pop("_gruppo_live", None)
     return risultati
 
 def estrai_dati_fipav():
@@ -1255,6 +1271,39 @@ def estrai_dati_fipav():
                             nuove_gare.append(gara_live)
                 except Exception as e_live:
                     print(f"[ERRORE LIVE SASSARI] {e_live}", flush=True)
+
+                # Fonte Live regionale: la Serie D Femminile appartiene al Comitato Regionale Sardegna.
+                try:
+                    page.goto("https://public.fipavonline.it/live?comi=19000",
+                              wait_until="domcontentloaded", timeout=35000)
+                    page.wait_for_timeout(3500)
+                    testo_live_regionale = page.locator("body").inner_text(timeout=10000)
+                    gare_live_regionali = analizza_pagina_live_sassari(
+                        testo_live_regionale, solo_serie_d=True
+                    )
+                    for gara_live in gare_live_regionali:
+                        chiave_live = (
+                            gara_live["girone_id"],
+                            chiave_confronto_squadra(gara_live["casa"]),
+                            chiave_confronto_squadra(gara_live["ospite"]),
+                            gara_live["data"],
+                        )
+                        sostituita = False
+                        for idx, gara_esistente in enumerate(nuove_gare):
+                            chiave_esistente = (
+                                gara_esistente["girone_id"],
+                                chiave_confronto_squadra(gara_esistente["casa"]),
+                                chiave_confronto_squadra(gara_esistente["ospite"]),
+                                gara_esistente["data"],
+                            )
+                            if chiave_esistente == chiave_live:
+                                nuove_gare[idx] = gara_live
+                                sostituita = True
+                                break
+                        if not sostituita:
+                            nuove_gare.append(gara_live)
+                except Exception as e_live_regionale:
+                    print(f"[ERRORE LIVE REGIONALE SERIE D] {e_live_regionale}", flush=True)
 
             nuove_gare.sort(key=lambda g: g["timestamp"])
             cache_dati = {
