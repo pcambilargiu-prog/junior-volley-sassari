@@ -1322,7 +1322,7 @@ def estrai_dati_fipav():
                 except Exception:
                     pass
 
-        time.sleep(90)
+        time.sleep(60)
 
 
 _lock = threading.Lock()
