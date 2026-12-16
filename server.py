@@ -1083,11 +1083,13 @@ def analizza_pagina_live_sassari(testo: str, solo_serie_d: bool = False) -> list
         if not re.search(r"\d+", blocco[0]):
             continue
 
+        # FIPAV mostra l'intestazione del girone una sola volta:
+        # tutte le gare successive appartengono allo stesso girone finché
+        # non compare una nuova intestazione.
         intestazione = ""
-        for indice in range(inizio - 1, max(-1, inizio - 7), -1):
-            if re.search(r"\bGirone\s+[A-Z0-9]+", righe[indice], re.IGNORECASE):
-                intestazione = " ".join(righe[max(0, indice - 2):indice + 1])
-                break
+        for riga_precedente in righe[:inizio]:
+            if re.search(r"\bGirone\s+[A-Z0-9]+", riga_precedente, re.IGNORECASE):
+                intestazione = riga_precedente
 
         girone_id = ""
         for pattern, gid in categorie:
@@ -1197,7 +1199,7 @@ def analizza_pagina_live_sassari(testo: str, solo_serie_d: bool = False) -> list
             "is_junior": is_junior,
             "is_passata_senza_referto": False,
             "timestamp": calcola_timestamp(data_str, ora_str),
-            "_gruppo_live": intestazione,
+            "_gruppo_live": f"{girone_id}|{intestazione}",
         })
 
     # In entrambe le fonti mostriamo tutte le gare dei gironi
