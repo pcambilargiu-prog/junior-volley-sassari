@@ -766,8 +766,8 @@ def costruisci_html(
         "  <meta name='viewport' content='width=device-width, initial-scale=1.0' />",
         "  <meta name='theme-color' content='#090b12' />",
         "  <link rel='manifest' href='/manifest.json' />",
-        "  <link rel='icon' type='image/svg+xml' href='/icon.svg' />",
-        "  <link rel='apple-touch-icon' href='/icon.svg' />",
+        "  <link rel='icon' type='image/jpeg' href='/logo.jpg?v=20261217' />",
+        "  <link rel='apple-touch-icon' href='/logo.jpg?v=20261217' />",
         "  <title>Junior Volley Sassari - Risultati & Calendario</title>",
         "  <style>",
         "    :root { --bg:#090b12; --surface:#121624; --surface-2:#1b2236; --border:rgba(255,255,255,0.13); --text:#f8fafc; --muted:#cbd5e1; --junior:#10b981; --live:#f43f5e; }",
@@ -1465,9 +1465,9 @@ def manifest_json():
         "theme_color": "#090b12",
         "icons": [
             {
-                "src": "/icon.svg",
-                "sizes": "any",
-                "type": "image/svg+xml",
+                "src": "/logo.jpg?v=20261217",
+                "sizes": "128x128",
+                "type": "image/jpeg",
                 "purpose": "any",
             }
         ],
