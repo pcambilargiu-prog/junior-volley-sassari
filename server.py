@@ -768,7 +768,7 @@ def costruisci_html(
         "  <link rel='manifest' href='/manifest.json' />",
         "  <link rel='icon' type='image/jpeg' href='/logo.jpg?v=20261217b' />",
         "  <link rel='apple-touch-icon' href='/logo.jpg?v=20261217b' />",
-        "  <title>Junior Sassari</title>",
+        "  <title>Risultati</title>",
         "  <style>",
         "    :root { --bg:#090b12; --surface:#121624; --surface-2:#1b2236; --border:rgba(255,255,255,0.13); --text:#f8fafc; --muted:#cbd5e1; --junior:#10b981; --live:#f43f5e; }",
         "    * { box-sizing:border-box; margin:0; padding:0; }",
@@ -1456,8 +1456,8 @@ def service_worker():
 @app.route("/manifest.json")
 def manifest_json():
     manifest = {
-        "name": "Junior Sassari",
-        "short_name": "Junior Sassari",
+        "name": "Risultati",
+        "short_name": "Risultati",
         "start_url": "/",
         "scope": "/",
         "display": "standalone",
