@@ -1179,9 +1179,9 @@ def analizza_pagina_live_sassari(testo: str, solo_serie_d: bool = False) -> list
                 parziali = " · ".join(f"{a}-{b}" for a, b in coppie[:5])
 
         finita = max(set_casa, set_ospite) >= 3
-        in_corso = not finita and (
-            indice_score is None or bool(parziali) or max(set_casa, set_ospite) < 3
-        )
+        # Il separatore "-" tra le squadre compare anche nelle gare future:
+        # senza punteggio dei set né parziali, la partita non è ancora iniziata.
+        in_corso = not finita and (indice_score is not None or bool(parziali))
         stato = "finita" if finita else "live" if in_corso else "prossima"
         girone = GIRONI_MAP[girone_id]
 
