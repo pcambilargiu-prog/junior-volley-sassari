@@ -1989,6 +1989,34 @@ def api_diagnostica_sunshine_junior():
     })
 
 
+@app.route("/api/diagnostica-pdf-sunshine-junior")
+def api_diagnostica_pdf_sunshine_junior():
+    """Mostra i dati esatti che il generatore PDF usa per Sunshine-Junior."""
+    garantisci_scraper()
+    partite = []
+    for gara in cache_dati.get("gare", []):
+        casa = str(gara.get("casa") or "")
+        ospite = str(gara.get("ospite") or "")
+        contiene_sunshine = squadra_corrisponde(casa, "ASD SUNSHINE SASSARI") or squadra_corrisponde(ospite, "ASD SUNSHINE SASSARI")
+        contiene_junior = squadra_corrisponde(casa, "ASD JUNIOR VOLLEY") or squadra_corrisponde(ospite, "ASD JUNIOR VOLLEY")
+        if contiene_sunshine and contiene_junior:
+            partite.append({
+                "data": gara.get("data", ""),
+                "ora": gara.get("ora", ""),
+                "girone_id": gara.get("girone_id", ""),
+                "casa_cache": casa,
+                "ospite_cache": ospite,
+                "riga_esatta_pdf": f"{casa} - {ospite}",
+                "score": gara.get("score", ""),
+                "stato_gara": gara.get("stato_gara", ""),
+            })
+    return jsonify({
+        "stato": cache_dati.get("stato", ""),
+        "ultimo_aggiornamento": cache_dati.get("ultimo_aggiornamento"),
+        "partite_sunshine_junior": partite,
+    })
+
+
 if __name__ == "__main__":
     garantisci_scraper()
     porta = int(os.environ.get("PORT", 5000))
