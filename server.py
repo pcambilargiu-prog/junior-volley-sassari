@@ -1023,6 +1023,35 @@ def raccogli_celle_tabelle(page) -> list:
     }""")
 
 
+def diagnostica_struttura_gare_pagina(page) -> dict:
+    """Raccoglie struttura DOM e celle delle gare Junior/Sunshine senza alterare lo scraping."""
+    return page.evaluate("""() => {
+        const normalizza = el => (el.innerText || '').trim().replace(/\\s+/g, ' ');
+        const intestazioni = [];
+        for (const table of document.querySelectorAll('table')) {
+            const headers = Array.from(table.querySelectorAll('tr:first-child th, tr:first-child td'))
+                .map(c => normalizza(c));
+            if (headers.length) intestazioni.push(headers);
+        }
+        const righe = [];
+        const viste = new Set();
+        for (const el of document.querySelectorAll('tr, [role="row"], .match-row, .gara-item')) {
+            const testo = normalizza(el);
+            if (!/JUNIOR|SUNSHINE/i.test(testo) || viste.has(testo)) continue;
+            viste.add(testo);
+            righe.push({
+                tag: el.tagName,
+                classe: typeof el.className === 'string' ? el.className : '',
+                celle: Array.from(el.querySelectorAll(':scope > td, :scope > th'))
+                    .map(c => normalizza(c)),
+                testo: testo.slice(0, 700)
+            });
+            if (righe.length >= 15) break;
+        }
+        return { intestazioni, righe };
+    }""")
+
+
 
 def diagnostica_blocchi_live(testo: str, solo_serie_d: bool = False) -> dict:
     """Mostra perché i blocchi FIPAV vengono eventualmente scartati."""
@@ -1272,6 +1301,14 @@ def estrai_dati_fipav():
                         righe = raccogli_righe_pagina(page)
 
                         celle_tab = raccogli_celle_tabelle(page)
+                        diagnostica_live.setdefault("gironi", {})[girone["id"]] = {
+                            "nome": girone["nome"],
+                            "struttura_gare": diagnostica_struttura_gare_pagina(page),
+                            "righe_testuali_rilevanti": [
+                                r for r in righe
+                                if "JUNIOR" in r.upper() or "SUNSHINE" in r.upper()
+                            ][:12],
+                        }
                         classif = normalizza_righe_classifica(celle_tab)
                         if not classif:
                             classif = normalizza_righe_classifica([r.split(" | ") for r in righe])
