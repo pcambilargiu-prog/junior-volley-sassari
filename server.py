@@ -251,6 +251,32 @@ def chiave_confronto_squadra(valore) -> str:
     return re.sub(r"\s+", " ", s)
 
 
+def allinea_orientamento_gara(gara, riferimento) -> bool:
+    """Allinea una gara Live all'ordine casa/ospite della fonte del girone."""
+    casa = chiave_confronto_squadra(gara.get("casa"))
+    ospite = chiave_confronto_squadra(gara.get("ospite"))
+    casa_ref = chiave_confronto_squadra(riferimento.get("casa"))
+    ospite_ref = chiave_confronto_squadra(riferimento.get("ospite"))
+
+    if casa == casa_ref and ospite == ospite_ref:
+        return True
+    if casa != ospite_ref or ospite != casa_ref:
+        return False
+
+    gara["casa"], gara["ospite"] = riferimento["casa"], riferimento["ospite"]
+
+    def inverti_coppie(valore):
+        return re.sub(
+            r"(\d{1,2})\s*([-–/])\s*(\d{1,2})",
+            lambda m: f"{m.group(3)}{m.group(2)}{m.group(1)}",
+            str(valore or ""),
+        )
+
+    gara["score"] = inverti_coppie(gara.get("score"))
+    gara["parziali"] = inverti_coppie(gara.get("parziali"))
+    return True
+
+
 def squadra_corrisponde(nome_gara: str, nome_filtro: str) -> bool:
     cg = chiave_confronto_squadra(nome_gara)
     cf = chiave_confronto_squadra(nome_filtro)
@@ -1343,7 +1369,11 @@ def estrai_dati_fipav():
                                 chiave_confronto_squadra(gara_esistente["ospite"]),
                                 gara_esistente["data"],
                             )
-                            if chiave_esistente == chiave_live:
+                            if (
+                                chiave_esistente[0] == chiave_live[0]
+                                and chiave_esistente[3] == chiave_live[3]
+                                and allinea_orientamento_gara(gara_live, gara_esistente)
+                            ):
                                 nuove_gare[idx] = gara_live
                                 sostituita = True
                                 break
@@ -1385,7 +1415,11 @@ def estrai_dati_fipav():
                                 chiave_confronto_squadra(gara_esistente["ospite"]),
                                 gara_esistente["data"],
                             )
-                            if chiave_esistente == chiave_live:
+                            if (
+                                chiave_esistente[0] == chiave_live[0]
+                                and chiave_esistente[3] == chiave_live[3]
+                                and allinea_orientamento_gara(gara_live, gara_esistente)
+                            ):
                                 nuove_gare[idx] = gara_live
                                 sostituita = True
                                 break
