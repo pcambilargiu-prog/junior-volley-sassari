@@ -1857,20 +1857,27 @@ def api_diagnostica_live():
 
 @app.route("/api/diagnostica-sunshine-junior")
 def api_diagnostica_sunshine_junior():
-    """Restituisce solo la scheda Sunshine Sassari-Junior Volley con risultato 3-1."""
+    """Cerca le due squadre nei dati estratti e nella diagnostica DOM, senza imporre il punteggio."""
     garantisci_scraper()
-    gironi = diagnostica_live.get("gironi", {})
-    partite = []
-    for girone_id, dati in gironi.items():
+    partite_cache = []
+    for gara in cache_dati.get("gare", []):
+        casa = gara.get("casa", "")
+        ospite = gara.get("ospite", "")
+        contiene_sunshine = squadra_corrisponde(casa, "ASD SUNSHINE SASSARI") or squadra_corrisponde(ospite, "ASD SUNSHINE SASSARI")
+        contiene_junior = squadra_corrisponde(casa, "ASD JUNIOR VOLLEY") or squadra_corrisponde(ospite, "ASD JUNIOR VOLLEY")
+        if contiene_sunshine and contiene_junior:
+            partite_cache.append(dict(gara))
+
+    partite_dom = []
+    for girone_id, dati in diagnostica_live.get("gironi", {}).items():
         struttura = dati.get("struttura_gare", {})
         for partita in struttura.get("partita_target", []):
             testo = str(partita.get("testo", ""))
             if (
                 re.search(r"ASD SUNSHINE SASSARI", testo, re.I)
                 and re.search(r"ASD JUNIOR VOLLEY", testo, re.I)
-                and re.search(r"3\\s*[–-]\\s*1", testo)
             ):
-                partite.append({
+                partite_dom.append({
                     "girone_id": girone_id,
                     "girone": dati.get("nome", ""),
                     "tag": partita.get("tag", ""),
@@ -1879,10 +1886,19 @@ def api_diagnostica_sunshine_junior():
                     "html": partita.get("html", ""),
                     "figli": partita.get("figli", []),
                 })
+
     return jsonify({
-        "partite_trovate": len(partite),
-        "partite": partite,
-        "messaggio": "" if partite else "Partita non trovata nella diagnostica aggiornata."
+        "stato_scraper": cache_dati.get("stato", ""),
+        "ultimo_aggiornamento": cache_dati.get("ultimo_aggiornamento"),
+        "partite_trovate": len(partite_cache),
+        "partite_cache": partite_cache,
+        "partite_dom_trovate": len(partite_dom),
+        "partite_dom": partite_dom,
+        "messaggio": (
+            "Partita individuata nei dati dell'app."
+            if partite_cache else
+            "Le due squadre non risultano ancora insieme nei dati estratti; controllare stato e ultimo aggiornamento."
+        )
     })
 
 
