@@ -1628,11 +1628,12 @@ def crea_pdf_calendario_junior():
                         colore_hex, sfondo_hex = palette.get(gid, ("#475569", "#F1F5F9"))
                         casa = str(g.get("casa") or "")
                         ospite = str(g.get("ospite") or "")
-                        avversaria = ospite if "JUNIOR VOLLEY" in casa.upper() else casa
                         ora = str(g.get("ora") or "Orario da definire")
                         categoria = str(g.get("campionato_short") or g.get("campionato") or "")
                         intestazione = f"{ora} · {categoria}".strip(" ·")
-                        riga_squadra = f"Junior Volley - {avversaria}"
+                        # Mantiene l'ordine ufficiale: squadra di casa per prima,
+                        # squadra ospite per seconda, indipendentemente da Junior.
+                        riga_squadra = f"{casa} - {ospite}"
                         stato = g.get("stato_gara")
                         dettaglio = ""
                         if stato == "finita" and g.get("score"):
