@@ -1212,6 +1212,7 @@ def analizza_pagina_live_sassari(testo: str, solo_serie_d: bool = False) -> list
     risultati = [
         gara for gara in risultati
         if gara["_gruppo_live"] in gruppi_con_junior
+        or gara.get("girone_id") == "64512"
     ]
     for gara in risultati:
         gara.pop("_gruppo_live", None)
