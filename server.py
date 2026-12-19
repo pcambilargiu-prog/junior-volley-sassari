@@ -929,7 +929,7 @@ def costruisci_html(
     righe.extend([
         f"      <a class='chip live-chip {'active' if solo_live else ''}' href='{mk_url(l_v=live_toggle)}'>● Live</a>",
         f"      <a class='chip junior-chip {'active' if solo_junior else ''}' href='{mk_url(j_v=jr_toggle)}'>Junior Sassari</a>",
-        "      <a class='chip' href='/calendario-junior.pdf?v=20261219b'>Scarica PDF</a>",
+        "      <a class='chip' href='/calendario-junior.pdf?v=20261219c'>Scarica PDF</a>",
         "    </nav>",
     ])
 
