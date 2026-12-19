@@ -1389,6 +1389,10 @@ def estrai_dati_fipav():
                                 info = analizza_gara(testo_card)
                                 if not info:
                                     continue
+                                # I nomi e il loro orientamento arrivano già dai nodi DOM
+                                # .team e .team-away: non ricalcolarli dal testo appiattito.
+                                info["casa"] = pulisci_nome_squadra(card["casa"])
+                                info["ospite"] = pulisci_nome_squadra(card["ospite"])
                                 chiave = (
                                     girone["id"], info["casa"].upper(), info["ospite"].upper(),
                                     info["data"], info["score"],
