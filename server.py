@@ -905,6 +905,13 @@ def costruisci_html(
         "    </nav>",
     ])
 
+    righe.append(
+        "    <div class='sq-banner'>"
+        "<div><div class='sq-banner-title'>Calendario settimanale Junior</div>"
+        "<div class='sq-banner-sub'>Tutte le partite della Junior, con colori per categoria.</div></div>"
+        "<a class='btn' href='/calendario-junior.pdf'>Scarica PDF</a></div>"
+    )
+
     if squadra_val:
         cat_label = GIRONI_MAP[filtro_val]["short"] if filtro_val in GIRONI_MAP else "Tutti i gironi"
         righe.extend([
@@ -1493,6 +1500,174 @@ def home():
             squadra=squadra,
         ),
         mimetype="text/html; charset=utf-8",
+    )
+
+
+def crea_pdf_calendario_junior():
+    """Genera un calendario settimanale stampabile con tutte le gare Junior in cache."""
+    from collections import defaultdict
+    from io import BytesIO
+    from datetime import date, timedelta
+    from xml.sax.saxutils import escape
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.enums import TA_CENTER
+    from reportlab.platypus import (
+        SimpleDocTemplate, Paragraph, Table, TableStyle, Spacer, PageBreak
+    )
+
+    gare = [
+        g for g in (cache_dati.get("gare") or [])
+        if g.get("is_junior")
+        or "JUNIOR VOLLEY" in str(g.get("casa", "")).upper()
+        or "JUNIOR VOLLEY" in str(g.get("ospite", "")).upper()
+    ]
+    if not gare:
+        return None
+
+    palette = {
+        "64141": "#38BDF8",
+        "64617": "#C084FC",
+        "64512": "#D97706",
+        "64514": "#EC4899",
+        "64646": "#0F9D8A",
+        "64530": "#EA580C",
+        "64549": "#2563EB",
+    }
+    giorni = ["Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica"]
+    mesi = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno",
+            "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"]
+    settimane = defaultdict(list)
+
+    for gara in gare:
+        try:
+            d = datetime.strptime(gara.get("data", ""), "%d/%m/%Y").date()
+        except (TypeError, ValueError):
+            ts = gara.get("timestamp")
+            if not ts:
+                continue
+            d = datetime.fromtimestamp(float(ts), TZ_ROMA).date()
+        lunedi = d - timedelta(days=d.weekday())
+        settimane[lunedi].append((d, gara))
+
+    if not settimane:
+        return None
+
+    buffer = BytesIO()
+    doc = SimpleDocTemplate(
+        buffer, pagesize=landscape(A4),
+        rightMargin=22, leftMargin=22, topMargin=24, bottomMargin=24,
+        title="Calendario settimanale Junior Volley"
+    )
+    titolo = ParagraphStyle(
+        "TitoloCalendario", fontName="Helvetica-Bold", fontSize=17,
+        leading=20, textColor=colors.HexColor("#172554"), alignment=TA_CENTER,
+        spaceAfter=4
+    )
+    sottotitolo = ParagraphStyle(
+        "SottotitoloCalendario", fontName="Helvetica", fontSize=8,
+        leading=11, textColor=colors.HexColor("#475569"), alignment=TA_CENTER,
+        spaceAfter=8
+    )
+    giorno_style = ParagraphStyle(
+        "GiornoCalendario", fontName="Helvetica-Bold", fontSize=8,
+        leading=10, alignment=TA_CENTER, textColor=colors.white
+    )
+    cell_style = ParagraphStyle(
+        "CellaCalendario", fontName="Helvetica", fontSize=7.1,
+        leading=9, textColor=colors.HexColor("#1F2937"), spaceAfter=3
+    )
+    small = ParagraphStyle(
+        "NotaCalendario", fontName="Helvetica", fontSize=6.5,
+        leading=8, textColor=colors.HexColor("#475569"), alignment=TA_CENTER
+    )
+
+    story = []
+    for indice, lunedi in enumerate(sorted(settimane)):
+        story.append(Paragraph("CALENDARIO SETTIMANALE · JUNIOR VOLLEY", titolo))
+        story.append(Paragraph(
+            f"Settimana dal {lunedi.day} {mesi[lunedi.month-1]} {lunedi.year}"
+            f" · aggiornato al {escape(str(cache_dati.get('ultimo_aggiornamento') or 'dato non disponibile'))}",
+            sottotitolo
+        ))
+        story.append(Paragraph(
+            "  ".join(
+                f'<font color="{palette.get(g["id"], "#64748B")}">■</font> {escape(g["short"])}'
+                for g in GIRONI
+            ), small
+        ))
+        story.append(Spacer(1, 8))
+
+        intestazione = []
+        contenuti = []
+        for offset, nome_giorno in enumerate(giorni):
+            d = lunedi + timedelta(days=offset)
+            intestazione.append(Paragraph(
+                f"{nome_giorno}<br/><font size='7'>{d.day:02d}/{d.month:02d}</font>",
+                giorno_style
+            ))
+            eventi = [g for gd, g in settimane[lunedi] if gd == d]
+            eventi.sort(key=lambda x: str(x.get("ora") or "99:99"))
+            blocchi = []
+            for g in eventi:
+                gid = str(g.get("girone_id", ""))
+                colore = palette.get(gid, "#64748B")
+                categoria = escape(str(g.get("campionato_short") or g.get("campionato") or ""))
+                casa = escape(str(g.get("casa") or ""))
+                ospite = escape(str(g.get("ospite") or ""))
+                ora = escape(str(g.get("ora") or "Orario da definire"))
+                stato = g.get("stato_gara")
+                risultato = ""
+                if stato == "finita" and g.get("score"):
+                    risultato = f"<br/><b>Risultato: {escape(str(g.get('score')))}</b>"
+                elif stato == "live":
+                    risultato = "<br/><b>IN CORSO</b>"
+                avversaria = ospite if "JUNIOR VOLLEY" in casa.upper() else casa
+                sede = "CASA" if "JUNIOR VOLLEY" in casa.upper() else "TRASFERTA"
+                blocchi.append(
+                    f'<font color="{colore}"><b>{ora} · {categoria}</b></font><br/>'
+                    f'<b>{sede}</b><br/>Junior Volley – {avversaria}'
+                    f'{risultato}'
+                )
+            contenuti.append(Paragraph("<br/><br/>".join(blocchi) if blocchi else "—", cell_style))
+
+        tabella = Table(
+            [intestazione, contenuti],
+            colWidths=[(landscape(A4)[0]-44)/7]*7,
+            repeatRows=1
+        )
+        tabella.setStyle(TableStyle([
+            ("BACKGROUND", (0,0), (-1,0), colors.HexColor("#334155")),
+            ("BACKGROUND", (0,1), (-1,1), colors.HexColor("#F8FAFC")),
+            ("GRID", (0,0), (-1,-1), 0.6, colors.HexColor("#CBD5E1")),
+            ("VALIGN", (0,0), (-1,-1), "TOP"),
+            ("LEFTPADDING", (0,0), (-1,-1), 5),
+            ("RIGHTPADDING", (0,0), (-1,-1), 5),
+            ("TOPPADDING", (0,0), (-1,-1), 7),
+            ("BOTTOMPADDING", (0,0), (-1,-1), 7),
+            ("MINROWHEIGHT", (0,1), (-1,1), 360),
+        ]))
+        story.append(tabella)
+        if indice < len(settimane)-1:
+            story.append(PageBreak())
+
+    doc.build(story)
+    return buffer.getvalue()
+
+
+@app.route("/calendario-junior.pdf")
+def calendario_junior_pdf():
+    garantisci_scraper()
+    pdf = crea_pdf_calendario_junior()
+    if not pdf:
+        return Response(
+            "Il calendario non è ancora disponibile: attendi il completamento della sincronizzazione e riprova.",
+            status=503, mimetype="text/plain; charset=utf-8"
+        )
+    return Response(
+        pdf, mimetype="application/pdf",
+        headers={"Content-Disposition": "inline; filename=calendario-junior-settimanale.pdf"}
     )
 
 
