@@ -1048,7 +1048,32 @@ def diagnostica_struttura_gare_pagina(page) -> dict:
             });
             if (righe.length >= 15) break;
         }
-        return { intestazioni, righe };
+        const target = Array.from(document.querySelectorAll('body *'))
+            .map(el => ({
+                el,
+                testo: normalizza(el)
+            }))
+            .filter(x =>
+                x.testo.length > 10 &&
+                x.testo.length < 2500 &&
+                /ASD SUNSHINE SASSARI/i.test(x.testo) &&
+                /ASD JUNIOR VOLLEY/i.test(x.testo) &&
+                /3\\s*[–-]\\s*1/.test(x.testo)
+            )
+            .sort((a, b) => a.testo.length - b.testo.length)
+            .slice(0, 5)
+            .map(x => ({
+                tag: x.el.tagName,
+                classe: typeof x.el.className === 'string' ? x.el.className : '',
+                testo: x.testo.slice(0, 1200),
+                html: x.el.outerHTML.slice(0, 7000),
+                figli: Array.from(x.el.children).slice(0, 12).map(c => ({
+                    tag: c.tagName,
+                    classe: typeof c.className === 'string' ? c.className : '',
+                    testo: normalizza(c).slice(0, 300)
+                }))
+            }));
+        return { intestazioni, righe, partita_target: target };
     }""")
 
 
