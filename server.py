@@ -1663,8 +1663,7 @@ def crea_pdf_calendario_junior():
 
         tabella = Table(
             righe,
-            colWidths=[col_width] * 7,
-            rowHeights=[19] + [None] * numero_settimane
+            colWidths=[col_width] * 7
         )
         tabella.setStyle(TableStyle([
             ("BACKGROUND", (0,0), (-1,0), colors.HexColor("#334155")),
