@@ -1340,6 +1340,9 @@ def estrai_dati_fipav():
                         page.goto(girone["url"], wait_until="domcontentloaded", timeout=35000)
                         page.wait_for_timeout(3500)
                         righe = raccogli_righe_pagina(page)
+                        # Acquisire le gare prima di eventuali clic sulla scheda Classifica:
+                        # il cambio scheda sostituisce il calendario nel DOM.
+                        match_cards = raccogli_gare_match_cards(page)
 
                         celle_tab = raccogli_celle_tabelle(page)
                         diagnostica_live.setdefault("gironi", {})[girone["id"]] = {
@@ -1376,7 +1379,6 @@ def estrai_dati_fipav():
 
                         nuove_classifiche[girone["id"]] = classif
 
-                        match_cards = raccogli_gare_match_cards(page)
                         if match_cards:
                             for card in match_cards:
                                 testo_card = " | ".join([
