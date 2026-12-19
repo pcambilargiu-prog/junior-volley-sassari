@@ -118,6 +118,7 @@ cache_dati = {
 
 # Ultima lettura diagnostica delle due pagine Live FIPAV.
 diagnostica_live = {"sassari": {}, "regionale": {}}
+diagnostica_scraper_target = {}
 
 PAROLE_SCARTO_RIGA = [
     "COMITATO REGIONALE",
@@ -1343,6 +1344,11 @@ def estrai_dati_fipav():
                         # Acquisire le gare prima di eventuali clic sulla scheda Classifica:
                         # il cambio scheda sostituisce il calendario nel DOM.
                         match_cards = raccogli_gare_match_cards(page)
+                        target_diag = {
+                            "girone_id": girone["id"],
+                            "schede_totali": len(match_cards),
+                            "schede_target": [],
+                        } if girone["id"] == "64617" else None
 
                         celle_tab = raccogli_celle_tabelle(page)
                         diagnostica_live.setdefault("gironi", {})[girone["id"]] = {
@@ -1381,6 +1387,22 @@ def estrai_dati_fipav():
 
                         if match_cards:
                             for card in match_cards:
+                                target_card = (
+                                    target_diag is not None
+                                    and re.search(r"ASD SUNSHINE SASSARI", f"{card.get('casa', '')} {card.get('ospite', '')}", re.I)
+                                    and re.search(r"ASD JUNIOR VOLLEY", f"{card.get('casa', '')} {card.get('ospite', '')}", re.I)
+                                )
+                                target_entry = None
+                                if target_card:
+                                    target_entry = {
+                                        "data_ora": card.get("data_ora", ""),
+                                        "casa_raw": card.get("casa", ""),
+                                        "ospite_raw": card.get("ospite", ""),
+                                        "score_raw": card.get("score", ""),
+                                        "parziali_raw": card.get("parziali", ""),
+                                        "esito": "scheda raccolta",
+                                    }
+                                    target_diag["schede_target"].append(target_entry)
                                 testo_card = " | ".join([
                                     card.get("data_ora", ""),
                                     card.get("casa", ""),
@@ -1403,7 +1425,14 @@ def estrai_dati_fipav():
                                 casa = pulisci_nome_squadra(card["casa"])
                                 ospite = pulisci_nome_squadra(card["ospite"])
                                 if not casa or not ospite or casa.upper() == ospite.upper():
+                                    if target_entry is not None:
+                                        target_entry["esito"] = "scartata: nomi squadre non validi dopo pulizia"
+                                        target_entry["casa_pulita"] = casa
+                                        target_entry["ospite_pulita"] = ospite
                                     continue
+                                if target_entry is not None:
+                                    target_entry["casa_pulita"] = casa
+                                    target_entry["ospite_pulita"] = ospite
                                 m_score_finale = re.fullmatch(r"([0-3])-([0-3])", score_str) if score_str else None
                                 if m_score_finale and max(int(m_score_finale.group(1)), int(m_score_finale.group(2))) >= 3:
                                     stato_gara = "finita"
@@ -1438,6 +1467,8 @@ def estrai_dati_fipav():
                                     info["data"], info["score"],
                                 )
                                 if chiave in viste:
+                                    if target_entry is not None:
+                                        target_entry["esito"] = "non inserita: duplicato"
                                     continue
                                 viste.add(chiave)
                                 nuove_gare.append({
@@ -1446,6 +1477,14 @@ def estrai_dati_fipav():
                                     "campionato_short": girone["short"],
                                     **info,
                                 })
+                                if target_entry is not None:
+                                    target_entry["esito"] = "inserita in nuove_gare"
+                                    target_entry["dati_normalizzati"] = {
+                                        "data": info["data"],
+                                        "ora": info["ora"],
+                                        "score": info["score"],
+                                        "parziali": info["parziali"],
+                                    }
                         else:
                             ultima_data_girone = ""
                             ultima_ora_girone = ""
@@ -1480,7 +1519,14 @@ def estrai_dati_fipav():
                                     "campionato_short": girone["short"],
                                     **info,
                                 })
+                        if target_diag is not None:
+                            diagnostica_scraper_target = dict(target_diag)
                     except Exception as e_girone:
+                        if girone["id"] == "64617":
+                            diagnostica_scraper_target = {
+                                "girone_id": girone["id"],
+                                "errore": str(e_girone),
+                            }
                         print(f"[ERRORE GIRONE {girone['id']}] {e_girone}", flush=True)
 
 
@@ -1930,6 +1976,7 @@ def api_diagnostica_sunshine_junior():
     return jsonify({
         "stato_scraper": cache_dati.get("stato", ""),
         "ultimo_aggiornamento": cache_dati.get("ultimo_aggiornamento"),
+        "diagnostica_acquisizione_scraper": diagnostica_scraper_target,
         "partite_trovate": len(partite_cache),
         "partite_cache": partite_cache,
         "partite_dom_trovate": len(partite_dom),
