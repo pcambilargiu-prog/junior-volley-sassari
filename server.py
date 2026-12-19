@@ -1010,6 +1010,22 @@ def raccogli_righe_pagina(page) -> list:
     }""")
 
 
+def raccogli_gare_match_cards(page) -> list:
+    """Legge le gare dalla struttura semantica delle schede FIPAV."""
+    return page.evaluate("""() => Array.from(document.querySelectorAll('.match-card')).map(card => {
+        const fatti = Array.from(card.querySelectorAll('.match-facts span'))
+            .map(el => (el.innerText || '').trim());
+        const squadre = Array.from(card.querySelectorAll('.match-teams > .team'))
+            .map(el => (el.querySelector('span')?.innerText || el.innerText || '').trim());
+        const score = (card.querySelector('.match-teams > .score strong')?.innerText || '').trim();
+        const parziali = (card.querySelector('.match-teams > .score .set-scores')?.innerText || '')
+            .replace(/^Parziali:\\s*/i, '').trim();
+        if (squadre.length !== 2 || !squadre[0] || !squadre[1]) return null;
+        return { data_ora: fatti[0] || '', casa: squadre[0], ospite: squadre[1],
+                 score, parziali };
+    }).filter(Boolean)""")
+
+ 
 def raccogli_celle_tabelle(page) -> list:
     return page.evaluate("""() => {
         const rows = [];
@@ -1360,42 +1376,66 @@ def estrai_dati_fipav():
 
                         nuove_classifiche[girone["id"]] = classif
 
-                        ultima_data_girone = ""
-                        ultima_ora_girone = ""
-                        for riga in righe:
-                            testo = " | ".join([pulisci_testo(line) for line in riga.split("\n") if pulisci_testo(line)])
-                            if not testo:
-                                continue
-                            data_riga = estrai_data_testuale(testo)
-                            if data_riga:
-                                ultima_data_girone = data_riga
-                            ora_riga = estrai_ora_testuale(testo)
-                            if ora_riga:
-                                ultima_ora_girone = ora_riga
+                        match_cards = raccogli_gare_match_cards(page)
+                        if match_cards:
+                            for card in match_cards:
+                                testo_card = " | ".join([
+                                    card.get("data_ora", ""),
+                                    card.get("casa", ""),
+                                    card.get("score", ""),
+                                    ("Parziali: " + card.get("parziali", "")) if card.get("parziali") else "",
+                                    card.get("ospite", ""),
+                                ])
+                                info = analizza_gara(testo_card)
+                                if not info:
+                                    continue
+                                chiave = (
+                                    girone["id"], info["casa"].upper(), info["ospite"].upper(),
+                                    info["data"], info["score"],
+                                )
+                                if chiave in viste:
+                                    continue
+                                viste.add(chiave)
+                                nuove_gare.append({
+                                    "girone_id": girone["id"],
+                                    "campionato": girone["nome"],
+                                    "campionato_short": girone["short"],
+                                    **info,
+                                })
+                        else:
+                            ultima_data_girone = ""
+                            ultima_ora_girone = ""
+                            for riga in righe:
+                                testo = " | ".join([pulisci_testo(line) for line in riga.split("\\n") if pulisci_testo(line)])
+                                if not testo:
+                                    continue
+                                data_riga = estrai_data_testuale(testo)
+                                if data_riga:
+                                    ultima_data_girone = data_riga
+                                ora_riga = estrai_ora_testuale(testo)
+                                if ora_riga:
+                                    ultima_ora_girone = ora_riga
 
-                            info = analizza_gara(
-                                testo,
-                                data_fallback=ultima_data_girone,
-                                ora_fallback=ultima_ora_girone,
-                            )
-                            if not info:
-                                continue
-                            chiave = (
-                                girone["id"],
-                                info["casa"].upper(),
-                                info["ospite"].upper(),
-                                info["data"],
-                                info["score"],
-                            )
-                            if chiave in viste:
-                                continue
-                            viste.add(chiave)
-                            nuove_gare.append({
-                                "girone_id": girone["id"],
-                                "campionato": girone["nome"],
-                                "campionato_short": girone["short"],
-                                **info,
-                            })
+                                info = analizza_gara(
+                                    testo,
+                                    data_fallback=ultima_data_girone,
+                                    ora_fallback=ultima_ora_girone,
+                                )
+                                if not info:
+                                    continue
+                                chiave = (
+                                    girone["id"], info["casa"].upper(), info["ospite"].upper(),
+                                    info["data"], info["score"],
+                                )
+                                if chiave in viste:
+                                    continue
+                                viste.add(chiave)
+                                nuove_gare.append({
+                                    "girone_id": girone["id"],
+                                    "campionato": girone["nome"],
+                                    "campionato_short": girone["short"],
+                                    **info,
+                                })
                     except Exception as e_girone:
                         print(f"[ERRORE GIRONE {girone['id']}] {e_girone}", flush=True)
 
