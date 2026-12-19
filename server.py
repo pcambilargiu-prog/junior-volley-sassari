@@ -1386,13 +1386,51 @@ def estrai_dati_fipav():
                                     ("Parziali: " + card.get("parziali", "")) if card.get("parziali") else "",
                                     card.get("ospite", ""),
                                 ])
-                                info = analizza_gara(testo_card)
-                                if not info:
+                                # Le schede .match-card forniscono già campi separati:
+                                # non passare dal parser del testo appiattito, che può scartare
+                                # o reinterpretare una gara valida.
+                                data_str = estrai_data_testuale(card.get("data_ora", "")) or "--/--/----"
+                                ora_str = estrai_ora_testuale(card.get("data_ora", ""))
+                                score_raw = pulisci_testo(card.get("score", ""))
+                                m_score_card = re.search(r"([0-3])\\s*[-–]\\s*([0-3])", score_raw)
+                                score_str = (
+                                    f"{m_score_card.group(1)}-{m_score_card.group(2)}"
+                                    if m_score_card else ""
+                                )
+                                parziali_str = pulisci_testo(card.get("parziali", ""))
+                                casa = pulisci_nome_squadra(card["casa"])
+                                ospite = pulisci_nome_squadra(card["ospite"])
+                                if not casa or not ospite or casa.upper() == ospite.upper():
                                     continue
-                                # I nomi e il loro orientamento arrivano già dai nodi DOM
-                                # .team e .team-away: non ricalcolarli dal testo appiattito.
-                                info["casa"] = pulisci_nome_squadra(card["casa"])
-                                info["ospite"] = pulisci_nome_squadra(card["ospite"])
+                                m_score_finale = re.fullmatch(r"([0-3])-([0-3])", score_str) if score_str else None
+                                if m_score_finale and max(int(m_score_finale.group(1)), int(m_score_finale.group(2))) >= 3:
+                                    stato_gara = "finita"
+                                    is_live = False
+                                elif score_str or parziali_str:
+                                    stato_gara = "live"
+                                    is_live = True
+                                else:
+                                    stato_gara = "prossima"
+                                    is_live = False
+                                timestamp = calcola_timestamp(data_str, ora_str)
+                                info = {
+                                    "data": data_str,
+                                    "ora": ora_str,
+                                    "casa": casa,
+                                    "ospite": ospite,
+                                    "score": score_str,
+                                    "parziali": parziali_str,
+                                    "stato_gara": stato_gara,
+                                    "is_live": is_live,
+                                    "is_junior": "JUNIOR" in f"{casa} {ospite}".upper(),
+                                    "is_passata_senza_referto": (
+                                        stato_gara == "prossima"
+                                        and data_str != "--/--/----"
+                                        and timestamp != float("inf")
+                                        and timestamp < (ora_italia().timestamp() - 86400)
+                                    ),
+                                    "timestamp": timestamp,
+                                }
                                 chiave = (
                                     girone["id"], info["casa"].upper(), info["ospite"].upper(),
                                     info["data"], info["score"],
