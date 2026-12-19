@@ -1392,7 +1392,7 @@ def estrai_dati_fipav():
                                 data_str = estrai_data_testuale(card.get("data_ora", "")) or "--/--/----"
                                 ora_str = estrai_ora_testuale(card.get("data_ora", ""))
                                 score_raw = pulisci_testo(card.get("score", ""))
-                                m_score_card = re.search(r"([0-3])\\s*[-–]\\s*([0-3])", score_raw)
+                                m_score_card = re.search(r"([0-3])\s*[-–]\s*([0-3])", score_raw)
                                 score_str = (
                                     f"{m_score_card.group(1)}-{m_score_card.group(2)}"
                                     if m_score_card else ""
