@@ -902,15 +902,9 @@ def costruisci_html(
     righe.extend([
         f"      <a class='chip live-chip {'active' if solo_live else ''}' href='{mk_url(l_v=live_toggle)}'>● Live</a>",
         f"      <a class='chip junior-chip {'active' if solo_junior else ''}' href='{mk_url(j_v=jr_toggle)}'>Junior Sassari</a>",
+        "      <a class='chip' href='/calendario-junior.pdf'>Scarica PDF</a>",
         "    </nav>",
     ])
-
-    righe.append(
-        "    <div class='sq-banner'>"
-        "<div><div class='sq-banner-title'>Calendario settimanale Junior</div>"
-        "<div class='sq-banner-sub'>Tutte le partite della Junior, con colori per categoria.</div></div>"
-        "<a class='btn' href='/calendario-junior.pdf'>Scarica PDF</a></div>"
-    )
 
     if squadra_val:
         cat_label = GIRONI_MAP[filtro_val]["short"] if filtro_val in GIRONI_MAP else "Tutti i gironi"
@@ -1504,7 +1498,7 @@ def home():
 
 
 def crea_pdf_calendario_junior():
-    """Genera un calendario settimanale stampabile con tutte le gare Junior in cache."""
+    """Genera un calendario mensile stampabile con tutte le gare Junior in cache."""
     from collections import defaultdict
     from io import BytesIO
     from datetime import date, timedelta
@@ -1527,18 +1521,19 @@ def crea_pdf_calendario_junior():
         return None
 
     palette = {
-        "64141": "#38BDF8",
-        "64617": "#C084FC",
-        "64512": "#D97706",
-        "64514": "#EC4899",
-        "64646": "#0F9D8A",
-        "64530": "#EA580C",
-        "64549": "#2563EB",
+        "64141": ("#0284C7", "#E0F2FE"),
+        "64617": ("#9333EA", "#F3E8FF"),
+        "64512": ("#B45309", "#FEF3C7"),
+        "64514": ("#BE185D", "#FCE7F3"),
+        "64646": ("#0F766E", "#CCFBF1"),
+        "64530": ("#C2410C", "#FFEDD5"),
+        "64549": ("#1D4ED8", "#DBEAFE"),
     }
     giorni = ["Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica"]
     mesi = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno",
             "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"]
-    settimane = defaultdict(list)
+    gare_per_data = defaultdict(list)
+    mesi_presenti = set()
 
     for gara in gare:
         try:
@@ -1548,108 +1543,141 @@ def crea_pdf_calendario_junior():
             if not ts:
                 continue
             d = datetime.fromtimestamp(float(ts), TZ_ROMA).date()
-        lunedi = d - timedelta(days=d.weekday())
-        settimane[lunedi].append((d, gara))
+        gare_per_data[d].append(gara)
+        mesi_presenti.add((d.year, d.month))
 
-    if not settimane:
+    if not gare_per_data:
         return None
 
     buffer = BytesIO()
     doc = SimpleDocTemplate(
         buffer, pagesize=landscape(A4),
-        rightMargin=22, leftMargin=22, topMargin=24, bottomMargin=24,
-        title="Calendario settimanale Junior Volley"
+        rightMargin=18, leftMargin=18, topMargin=18, bottomMargin=18,
+        title="Calendario mensile Junior Volley"
     )
     titolo = ParagraphStyle(
-        "TitoloCalendario", fontName="Helvetica-Bold", fontSize=17,
+        "TitoloCalendarioMese", fontName="Helvetica-Bold", fontSize=17,
         leading=20, textColor=colors.HexColor("#172554"), alignment=TA_CENTER,
-        spaceAfter=4
+        spaceAfter=3
     )
     sottotitolo = ParagraphStyle(
-        "SottotitoloCalendario", fontName="Helvetica", fontSize=8,
-        leading=11, textColor=colors.HexColor("#475569"), alignment=TA_CENTER,
-        spaceAfter=8
+        "SottotitoloCalendarioMese", fontName="Helvetica", fontSize=7,
+        leading=9, textColor=colors.HexColor("#64748B"), alignment=TA_CENTER,
+        spaceAfter=5
     )
-    giorno_style = ParagraphStyle(
-        "GiornoCalendario", fontName="Helvetica-Bold", fontSize=8,
-        leading=10, alignment=TA_CENTER, textColor=colors.white
+    intestazione_style = ParagraphStyle(
+        "IntestazioneGiornoMese", fontName="Helvetica-Bold", fontSize=7.5,
+        leading=9, alignment=TA_CENTER, textColor=colors.white
     )
-    cell_style = ParagraphStyle(
-        "CellaCalendario", fontName="Helvetica", fontSize=7.1,
-        leading=9, textColor=colors.HexColor("#1F2937"), spaceAfter=3
+    numero_giorno_style = ParagraphStyle(
+        "NumeroGiornoMese", fontName="Helvetica-Bold", fontSize=8,
+        leading=10, textColor=colors.HexColor("#334155"), spaceAfter=3
     )
-    small = ParagraphStyle(
-        "NotaCalendario", fontName="Helvetica", fontSize=6.5,
+    numero_altro_mese_style = ParagraphStyle(
+        "NumeroAltroMese", fontName="Helvetica", fontSize=7.5,
+        leading=9, textColor=colors.HexColor("#94A3B8"), spaceAfter=3
+    )
+    evento_style = ParagraphStyle(
+        "EventoCalendarioMese", fontName="Helvetica", fontSize=6.1,
+        leading=7.4, textColor=colors.HexColor("#1E293B")
+    )
+    legenda_style = ParagraphStyle(
+        "LegendaCalendarioMese", fontName="Helvetica", fontSize=6.3,
         leading=8, textColor=colors.HexColor("#475569"), alignment=TA_CENTER
     )
 
     story = []
-    for indice, lunedi in enumerate(sorted(settimane)):
-        story.append(Paragraph("CALENDARIO SETTIMANALE · JUNIOR VOLLEY", titolo))
+    page_width = landscape(A4)[0] - 36
+    col_width = page_width / 7
+    for indice, (anno, mese) in enumerate(sorted(mesi_presenti)):
+        primo = date(anno, mese, 1)
+        inizio = primo - timedelta(days=primo.weekday())
+        if mese == 12:
+            prossimo_mese = date(anno + 1, 1, 1)
+        else:
+            prossimo_mese = date(anno, mese + 1, 1)
+        fine_mese = prossimo_mese - timedelta(days=1)
+        fine = fine_mese + timedelta(days=(6 - fine_mese.weekday()))
+        numero_settimane = ((fine - inizio).days + 1) // 7
+
         story.append(Paragraph(
-            f"Settimana dal {lunedi.day} {mesi[lunedi.month-1]} {lunedi.year}"
-            f" · aggiornato al {escape(str(cache_dati.get('ultimo_aggiornamento') or 'dato non disponibile'))}",
+            f"CALENDARIO JUNIOR VOLLEY · {mesi[mese-1].upper()} {anno}", titolo
+        ))
+        story.append(Paragraph(
+            f"Partite disputate e da disputare · aggiornamento: "
+            f"{escape(str(cache_dati.get('ultimo_aggiornamento') or 'non disponibile'))}",
             sottotitolo
         ))
-        story.append(Paragraph(
-            "  ".join(
-                f'<font color="{palette.get(g["id"], "#64748B")}">■</font> {escape(g["short"])}'
-                for g in GIRONI
-            ), small
-        ))
-        story.append(Spacer(1, 8))
 
-        intestazione = []
-        contenuti = []
-        for offset, nome_giorno in enumerate(giorni):
-            d = lunedi + timedelta(days=offset)
-            intestazione.append(Paragraph(
-                f"{nome_giorno}<br/><font size='7'>{d.day:02d}/{d.month:02d}</font>",
-                giorno_style
-            ))
-            eventi = [g for gd, g in settimane[lunedi] if gd == d]
-            eventi.sort(key=lambda x: str(x.get("ora") or "99:99"))
-            blocchi = []
-            for g in eventi:
-                gid = str(g.get("girone_id", ""))
-                colore = palette.get(gid, "#64748B")
-                categoria = escape(str(g.get("campionato_short") or g.get("campionato") or ""))
-                casa = escape(str(g.get("casa") or ""))
-                ospite = escape(str(g.get("ospite") or ""))
-                ora = escape(str(g.get("ora") or "Orario da definire"))
-                stato = g.get("stato_gara")
-                risultato = ""
-                if stato == "finita" and g.get("score"):
-                    risultato = f"<br/><b>Risultato: {escape(str(g.get('score')))}</b>"
-                elif stato == "live":
-                    risultato = "<br/><b>IN CORSO</b>"
-                avversaria = ospite if "JUNIOR VOLLEY" in casa.upper() else casa
-                sede = "CASA" if "JUNIOR VOLLEY" in casa.upper() else "TRASFERTA"
-                blocchi.append(
-                    f'<font color="{colore}"><b>{ora} · {categoria}</b></font><br/>'
-                    f'<b>{sede}</b><br/>Junior Volley – {avversaria}'
-                    f'{risultato}'
+        righe = [[Paragraph(nome, intestazione_style) for nome in giorni]]
+        for settimana in range(numero_settimane):
+            celle = []
+            for colonna in range(7):
+                d = inizio + timedelta(days=settimana * 7 + colonna)
+                numero_style = numero_giorno_style if d.month == mese else numero_altro_mese_style
+                elementi = [Paragraph(str(d.day), numero_style)]
+                eventi = sorted(
+                    gare_per_data.get(d, []),
+                    key=lambda g: str(g.get("ora") or "99:99")
                 )
-            contenuti.append(Paragraph("<br/><br/>".join(blocchi) if blocchi else "—", cell_style))
+                for g in eventi:
+                    gid = str(g.get("girone_id", ""))
+                    colore_hex, sfondo_hex = palette.get(gid, ("#475569", "#F1F5F9"))
+                    categoria = escape(str(g.get("campionato_short") or g.get("campionato") or ""))
+                    casa = str(g.get("casa") or "")
+                    ospite = str(g.get("ospite") or "")
+                    if "JUNIOR VOLLEY" in casa.upper():
+                        avversaria = ospite
+                    else:
+                        avversaria = casa
+                    ora = escape(str(g.get("ora") or "Orario da definire"))
+                    avversaria = escape(avversaria)
+                    stato = g.get("stato_gara")
+                    risultato = ""
+                    if stato == "finita" and g.get("score"):
+                        risultato = f"<br/><b>{escape(str(g.get('score')))}</b>"
+                    elif stato == "live":
+                        risultato = "<br/><b>IN CORSO</b>"
+
+                    testo_evento = (
+                        f'<font color="{colore_hex}"><b>{ora} · {categoria}</b></font><br/>'
+                        f'<b>Junior Volley – {avversaria}</b>{risultato}'
+                    )
+                    scheda = Table(
+                        [[Paragraph(testo_evento, evento_style)]],
+                        colWidths=[col_width - 8]
+                    )
+                    scheda.setStyle(TableStyle([
+                        ("BACKGROUND", (0,0), (-1,-1), colors.HexColor(sfondo_hex)),
+                        ("BOX", (0,0), (-1,-1), 0.6, colors.HexColor(colore_hex)),
+                        ("LINEBEFORE", (0,0), (0,-1), 3, colors.HexColor(colore_hex)),
+                        ("LEFTPADDING", (0,0), (-1,-1), 4),
+                        ("RIGHTPADDING", (0,0), (-1,-1), 3),
+                        ("TOPPADDING", (0,0), (-1,-1), 3),
+                        ("BOTTOMPADDING", (0,0), (-1,-1), 3),
+                    ]))
+                    elementi.extend([scheda, Spacer(1, 3)])
+                celle.append(elementi)
+
+            righe.append(celle)
 
         tabella = Table(
-            [intestazione, contenuti],
-            colWidths=[(landscape(A4)[0]-44)/7]*7,
-            repeatRows=1
+            righe,
+            colWidths=[col_width] * 7,
+            rowHeights=[19] + [None] * numero_settimane
         )
         tabella.setStyle(TableStyle([
             ("BACKGROUND", (0,0), (-1,0), colors.HexColor("#334155")),
-            ("BACKGROUND", (0,1), (-1,1), colors.HexColor("#F8FAFC")),
-            ("GRID", (0,0), (-1,-1), 0.6, colors.HexColor("#CBD5E1")),
+            ("BACKGROUND", (0,1), (-1,-1), colors.white),
+            ("GRID", (0,0), (-1,-1), 0.55, colors.HexColor("#CBD5E1")),
             ("VALIGN", (0,0), (-1,-1), "TOP"),
-            ("LEFTPADDING", (0,0), (-1,-1), 5),
-            ("RIGHTPADDING", (0,0), (-1,-1), 5),
-            ("TOPPADDING", (0,0), (-1,-1), 7),
-            ("BOTTOMPADDING", (0,0), (-1,-1), 7),
-            ("MINROWHEIGHT", (0,1), (-1,1), 360),
+            ("LEFTPADDING", (0,0), (-1,-1), 4),
+            ("RIGHTPADDING", (0,0), (-1,-1), 4),
+            ("TOPPADDING", (0,0), (-1,-1), 4),
+            ("BOTTOMPADDING", (0,0), (-1,-1), 4),
         ]))
         story.append(tabella)
-        if indice < len(settimane)-1:
+        if indice < len(mesi_presenti) - 1:
             story.append(PageBreak())
 
     doc.build(story)
