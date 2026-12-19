@@ -1855,6 +1855,37 @@ def api_diagnostica_live():
     return jsonify(diagnostica_live)
 
 
+@app.route("/api/diagnostica-sunshine-junior")
+def api_diagnostica_sunshine_junior():
+    """Restituisce solo la scheda Sunshine Sassari-Junior Volley con risultato 3-1."""
+    garantisci_scraper()
+    gironi = diagnostica_live.get("gironi", {})
+    partite = []
+    for girone_id, dati in gironi.items():
+        struttura = dati.get("struttura_gare", {})
+        for partita in struttura.get("partita_target", []):
+            testo = str(partita.get("testo", ""))
+            if (
+                re.search(r"ASD SUNSHINE SASSARI", testo, re.I)
+                and re.search(r"ASD JUNIOR VOLLEY", testo, re.I)
+                and re.search(r"3\\s*[–-]\\s*1", testo)
+            ):
+                partite.append({
+                    "girone_id": girone_id,
+                    "girone": dati.get("nome", ""),
+                    "tag": partita.get("tag", ""),
+                    "classe": partita.get("classe", ""),
+                    "testo": testo,
+                    "html": partita.get("html", ""),
+                    "figli": partita.get("figli", []),
+                })
+    return jsonify({
+        "partite_trovate": len(partite),
+        "partite": partite,
+        "messaggio": "" if partite else "Partita non trovata nella diagnostica aggiornata."
+    })
+
+
 if __name__ == "__main__":
     garantisci_scraper()
     porta = int(os.environ.get("PORT", 5000))
