@@ -902,7 +902,7 @@ def costruisci_html(
     righe.extend([
         f"      <a class='chip live-chip {'active' if solo_live else ''}' href='{mk_url(l_v=live_toggle)}'>● Live</a>",
         f"      <a class='chip junior-chip {'active' if solo_junior else ''}' href='{mk_url(j_v=jr_toggle)}'>Junior Sassari</a>",
-        "      <a class='chip' href='/calendario-junior.pdf'>Scarica PDF</a>",
+        "      <a class='chip' href='/calendario-junior.pdf?v=20261219b'>Scarica PDF</a>",
         "    </nav>",
     ])
 
@@ -1498,18 +1498,14 @@ def home():
 
 
 def crea_pdf_calendario_junior():
-    """Genera un calendario mensile stampabile con tutte le gare Junior in cache."""
+    """Genera una pagina fissa per ogni mese, senza suddivisioni automatiche."""
     from collections import defaultdict
     from io import BytesIO
     from datetime import date, timedelta
-    from xml.sax.saxutils import escape
-    from reportlab.lib import colors
+    from reportlab.pdfgen import canvas
     from reportlab.lib.pagesizes import A4, landscape
-    from reportlab.lib.styles import ParagraphStyle
-    from reportlab.lib.enums import TA_CENTER
-    from reportlab.platypus import (
-        SimpleDocTemplate, Paragraph, Table, TableStyle, Spacer, PageBreak
-    )
+    from reportlab.lib import colors
+    from reportlab.lib.utils import simpleSplit
 
     gare = [
         g for g in (cache_dati.get("gare") or [])
@@ -1529,7 +1525,8 @@ def crea_pdf_calendario_junior():
         "64530": ("#C2410C", "#FFEDD5"),
         "64549": ("#1D4ED8", "#DBEAFE"),
     }
-    giorni = ["Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica"]
+    giorni = ["Lunedì", "Martedì", "Mercoledì", "Giovedì",
+              "Venerdì", "Sabato", "Domenica"]
     mesi = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno",
             "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"]
     gare_per_data = defaultdict(list)
@@ -1550,136 +1547,138 @@ def crea_pdf_calendario_junior():
         return None
 
     buffer = BytesIO()
-    doc = SimpleDocTemplate(
-        buffer, pagesize=landscape(A4),
-        rightMargin=18, leftMargin=18, topMargin=18, bottomMargin=18,
-        title="Calendario mensile Junior Volley"
-    )
-    titolo = ParagraphStyle(
-        "TitoloCalendarioMese", fontName="Helvetica-Bold", fontSize=17,
-        leading=20, textColor=colors.HexColor("#172554"), alignment=TA_CENTER,
-        spaceAfter=3
-    )
-    sottotitolo = ParagraphStyle(
-        "SottotitoloCalendarioMese", fontName="Helvetica", fontSize=7,
-        leading=9, textColor=colors.HexColor("#64748B"), alignment=TA_CENTER,
-        spaceAfter=5
-    )
-    intestazione_style = ParagraphStyle(
-        "IntestazioneGiornoMese", fontName="Helvetica-Bold", fontSize=7.5,
-        leading=9, alignment=TA_CENTER, textColor=colors.white
-    )
-    numero_giorno_style = ParagraphStyle(
-        "NumeroGiornoMese", fontName="Helvetica-Bold", fontSize=8,
-        leading=10, textColor=colors.HexColor("#334155"), spaceAfter=3
-    )
-    numero_altro_mese_style = ParagraphStyle(
-        "NumeroAltroMese", fontName="Helvetica", fontSize=7.5,
-        leading=9, textColor=colors.HexColor("#94A3B8"), spaceAfter=3
-    )
-    evento_style = ParagraphStyle(
-        "EventoCalendarioMese", fontName="Helvetica", fontSize=6.1,
-        leading=7.4, textColor=colors.HexColor("#1E293B")
-    )
-    legenda_style = ParagraphStyle(
-        "LegendaCalendarioMese", fontName="Helvetica", fontSize=6.3,
-        leading=8, textColor=colors.HexColor("#475569"), alignment=TA_CENTER
-    )
+    larghezza, altezza = landscape(A4)
+    pdf = canvas.Canvas(buffer, pagesize=(larghezza, altezza), pageCompression=1)
+    pdf.setTitle("Calendario mensile Junior Volley")
 
-    story = []
-    page_width = landscape(A4)[0] - 36
-    col_width = page_width / 7
-    for indice, (anno, mese) in enumerate(sorted(mesi_presenti)):
+    margine_x = 18
+    margine_basso = 18
+    larghezza_griglia = larghezza - 2 * margine_x
+    col_w = larghezza_griglia / 7
+    y_testa = altezza - 18
+
+    for anno, mese in sorted(mesi_presenti):
         primo = date(anno, mese, 1)
         inizio = primo - timedelta(days=primo.weekday())
-        if mese == 12:
-            prossimo_mese = date(anno + 1, 1, 1)
-        else:
-            prossimo_mese = date(anno, mese + 1, 1)
-        fine_mese = prossimo_mese - timedelta(days=1)
-        fine = fine_mese + timedelta(days=(6 - fine_mese.weekday()))
-        numero_settimane = ((fine - inizio).days + 1) // 7
+        prossimo_mese = date(anno + (mese == 12), 1 if mese == 12 else mese + 1, 1)
+        ultimo = prossimo_mese - timedelta(days=1)
+        fine = ultimo + timedelta(days=6 - ultimo.weekday())
+        settimane = ((fine - inizio).days + 1) // 7
 
-        story.append(Paragraph(
-            f"CALENDARIO JUNIOR VOLLEY · {mesi[mese-1].upper()} {anno}", titolo
-        ))
-        story.append(Paragraph(
-            f"Partite disputate e da disputare · aggiornamento: "
-            f"{escape(str(cache_dati.get('ultimo_aggiornamento') or 'non disponibile'))}",
-            sottotitolo
-        ))
+        pdf.setFillColor(colors.HexColor("#172554"))
+        pdf.setFont("Helvetica-Bold", 16)
+        pdf.drawCentredString(larghezza / 2, y_testa - 16,
+                              f"CALENDARIO JUNIOR VOLLEY · {mesi[mese-1].upper()} {anno}")
+        pdf.setFillColor(colors.HexColor("#64748B"))
+        pdf.setFont("Helvetica", 6.5)
+        aggiornamento = str(cache_dati.get("ultimo_aggiornamento") or "non disponibile")
+        pdf.drawCentredString(larghezza / 2, y_testa - 29,
+                              f"Partite disputate e da disputare · aggiornamento: {aggiornamento}")
 
-        righe = [[Paragraph(nome, intestazione_style) for nome in giorni]]
-        for settimana in range(numero_settimane):
-            celle = []
+        intest_h = 17
+        y_intest_top = y_testa - 37
+        y_intest_bottom = y_intest_top - intest_h
+        pdf.setFillColor(colors.HexColor("#334155"))
+        pdf.rect(margine_x, y_intest_bottom, larghezza_griglia, intest_h, fill=1, stroke=0)
+        pdf.setFillColor(colors.white)
+        pdf.setFont("Helvetica-Bold", 7.5)
+        for i, nome in enumerate(giorni):
+            pdf.drawCentredString(margine_x + i * col_w + col_w / 2,
+                                  y_intest_bottom + 5.5, nome)
+
+        griglia_top = y_intest_bottom
+        griglia_bottom = margine_basso
+        riga_h = (griglia_top - griglia_bottom) / settimane
+
+        for settimana in range(settimane):
+            y_top = griglia_top - settimana * riga_h
+            y_bottom = y_top - riga_h
             for colonna in range(7):
+                x = margine_x + colonna * col_w
                 d = inizio + timedelta(days=settimana * 7 + colonna)
-                numero_style = numero_giorno_style if d.month == mese else numero_altro_mese_style
-                elementi = [Paragraph(str(d.day), numero_style)]
+                pdf.setFillColor(colors.white if d.month == mese else colors.HexColor("#F8FAFC"))
+                pdf.rect(x, y_bottom, col_w, riga_h, fill=1, stroke=0)
+                pdf.setStrokeColor(colors.HexColor("#CBD5E1"))
+                pdf.setLineWidth(0.45)
+                pdf.rect(x, y_bottom, col_w, riga_h, fill=0, stroke=1)
+
+                pdf.setFillColor(colors.HexColor("#334155") if d.month == mese
+                                 else colors.HexColor("#94A3B8"))
+                pdf.setFont("Helvetica-Bold", 7.5)
+                pdf.drawString(x + 4, y_top - 11, str(d.day))
+
                 eventi = sorted(
                     gare_per_data.get(d, []),
                     key=lambda g: str(g.get("ora") or "99:99")
                 )
-                for g in eventi:
-                    gid = str(g.get("girone_id", ""))
-                    colore_hex, sfondo_hex = palette.get(gid, ("#475569", "#F1F5F9"))
-                    categoria = escape(str(g.get("campionato_short") or g.get("campionato") or ""))
-                    casa = str(g.get("casa") or "")
-                    ospite = str(g.get("ospite") or "")
-                    if "JUNIOR VOLLEY" in casa.upper():
-                        avversaria = ospite
-                    else:
-                        avversaria = casa
-                    ora = escape(str(g.get("ora") or "Orario da definire"))
-                    avversaria = escape(avversaria)
-                    stato = g.get("stato_gara")
-                    risultato = ""
-                    if stato == "finita" and g.get("score"):
-                        risultato = f"<br/><b>{escape(str(g.get('score')))}</b>"
-                    elif stato == "live":
-                        risultato = "<br/><b>IN CORSO</b>"
+                if not eventi:
+                    continue
 
-                    testo_evento = (
-                        f'<font color="{colore_hex}"><b>{ora} · {categoria}</b></font><br/>'
-                        f'<b>Junior Volley – {avversaria}</b>{risultato}'
-                    )
-                    scheda = Table(
-                        [[Paragraph(testo_evento, evento_style)]],
-                        colWidths=[col_width - 8]
-                    )
-                    scheda.setStyle(TableStyle([
-                        ("BACKGROUND", (0,0), (-1,-1), colors.HexColor(sfondo_hex)),
-                        ("BOX", (0,0), (-1,-1), 0.6, colors.HexColor(colore_hex)),
-                        ("LINEBEFORE", (0,0), (0,-1), 3, colors.HexColor(colore_hex)),
-                        ("LEFTPADDING", (0,0), (-1,-1), 4),
-                        ("RIGHTPADDING", (0,0), (-1,-1), 3),
-                        ("TOPPADDING", (0,0), (-1,-1), 3),
-                        ("BOTTOMPADDING", (0,0), (-1,-1), 3),
-                    ]))
-                    elementi.extend([scheda, Spacer(1, 3)])
-                celle.append(elementi)
+                # Riduce gradualmente il testo per far rientrare tutte le gare
+                # nella stessa casella, mantenendo sempre il mese su una pagina.
+                fs = 5.2
+                inner_w = col_w - 10
+                available_h = riga_h - 19
+                prepared = []
+                while True:
+                    prepared = []
+                    totale_h = 0
+                    for g in eventi:
+                        gid = str(g.get("girone_id", ""))
+                        colore_hex, sfondo_hex = palette.get(gid, ("#475569", "#F1F5F9"))
+                        casa = str(g.get("casa") or "")
+                        ospite = str(g.get("ospite") or "")
+                        avversaria = ospite if "JUNIOR VOLLEY" in casa.upper() else casa
+                        ora = str(g.get("ora") or "Orario da definire")
+                        categoria = str(g.get("campionato_short") or g.get("campionato") or "")
+                        intestazione = f"{ora} · {categoria}".strip(" ·")
+                        riga_squadra = f"Junior Volley - {avversaria}"
+                        stato = g.get("stato_gara")
+                        dettaglio = ""
+                        if stato == "finita" and g.get("score"):
+                            dettaglio = str(g.get("score"))
+                        elif stato == "live":
+                            dettaglio = "IN CORSO"
 
-            righe.append(celle)
+                        linee = (
+                            simpleSplit(intestazione, "Helvetica-Bold", fs, inner_w - 6)
+                            + simpleSplit(riga_squadra, "Helvetica-Bold", fs, inner_w - 6)
+                        )
+                        if dettaglio:
+                            linee += simpleSplit(dettaglio, "Helvetica-Bold", fs, inner_w - 6)
+                        leading = fs * 1.18
+                        card_h = max(15, len(linee) * leading + 5)
+                        prepared.append((colore_hex, sfondo_hex, linee, leading, card_h))
+                        totale_h += card_h + 2
+                    if totale_h <= available_h or fs <= 3.4:
+                        break
+                    fs -= 0.3
 
-        tabella = Table(
-            righe,
-            colWidths=[col_width] * 7
-        )
-        tabella.setStyle(TableStyle([
-            ("BACKGROUND", (0,0), (-1,0), colors.HexColor("#334155")),
-            ("BACKGROUND", (0,1), (-1,-1), colors.white),
-            ("GRID", (0,0), (-1,-1), 0.55, colors.HexColor("#CBD5E1")),
-            ("VALIGN", (0,0), (-1,-1), "TOP"),
-            ("LEFTPADDING", (0,0), (-1,-1), 4),
-            ("RIGHTPADDING", (0,0), (-1,-1), 4),
-            ("TOPPADDING", (0,0), (-1,-1), 4),
-            ("BOTTOMPADDING", (0,0), (-1,-1), 4),
-        ]))
-        story.append(tabella)
-        if indice < len(mesi_presenti) - 1:
-            story.append(PageBreak())
+                cursor_y = y_top - 16
+                for colore_hex, sfondo_hex, linee, leading, card_h in prepared:
+                    card_top = cursor_y
+                    card_bottom = card_top - card_h
+                    pdf.setFillColor(colors.HexColor(sfondo_hex))
+                    pdf.roundRect(x + 3, card_bottom, col_w - 6, card_h,
+                                  2, fill=1, stroke=0)
+                    pdf.setStrokeColor(colors.HexColor(colore_hex))
+                    pdf.setLineWidth(0.65)
+                    pdf.roundRect(x + 3, card_bottom, col_w - 6, card_h,
+                                  2, fill=0, stroke=1)
+                    pdf.setFillColor(colors.HexColor(colore_hex))
+                    pdf.rect(x + 3, card_bottom, 2, card_h, fill=1, stroke=0)
+                    text_y = card_top - 3 - fs
+                    for n, linea in enumerate(linee):
+                        pdf.setFillColor(colors.HexColor(colore_hex) if n == 0
+                                         else colors.HexColor("#1E293B"))
+                        pdf.setFont("Helvetica-Bold", fs)
+                        pdf.drawString(x + 7, text_y, linea)
+                        text_y -= leading
+                    cursor_y = card_bottom - 2
 
-    doc.build(story)
+        pdf.showPage()
+
+    pdf.save()
     return buffer.getvalue()
 
 
@@ -1694,7 +1693,12 @@ def calendario_junior_pdf():
         )
     return Response(
         pdf, mimetype="application/pdf",
-        headers={"Content-Disposition": "inline; filename=calendario-junior-settimanale.pdf"}
+        headers={
+            "Content-Disposition": "inline; filename=calendario-junior-mensile.pdf",
+            "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+            "Pragma": "no-cache",
+            "Expires": "0",
+        }
     )
 
 
