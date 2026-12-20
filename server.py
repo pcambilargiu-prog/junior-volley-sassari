@@ -1095,6 +1095,51 @@ def diagnostica_struttura_gare_pagina(page) -> dict:
 
 
 
+
+def diagnostica_live_dom_girone(page) -> dict:
+    """Fotografa in modo compatto la struttura DOM delle gare e gli indicatori LIVE."""
+    return page.evaluate("""() => {
+        const norm = el => (el.innerText || el.textContent || '').trim().replace(/\\s+/g, ' ');
+        const selectors = [
+            '.match-card', '.match-row', '.gara-item', '.game-card',
+            '[class*=match]', '[class*=gara]', '[class*=game]',
+            '[class*=live]', '[data-match]', '[data-gara]'
+        ];
+        const conteggi = {};
+        for (const sel of selectors) {
+            try { conteggi[sel] = document.querySelectorAll(sel).length; }
+            catch (_) { conteggi[sel] = -1; }
+        }
+        const candidati = [];
+        const visti = new Set();
+        for (const el of document.querySelectorAll('body *')) {
+            const testo = norm(el);
+            if (!testo || testo.length > 1800 || testo.length < 8) continue;
+            const classe = typeof el.className === 'string' ? el.className : '';
+            const rilevante = /\\b(live|in corso|set [1-5]|gara \\d+)\\b/i.test(testo) ||
+                /live|match|gara|game/i.test(classe);
+            if (!rilevante) continue;
+            const key = el.tagName + '|' + classe + '|' + testo;
+            if (visti.has(key)) continue;
+            visti.add(key);
+            candidati.push({
+                tag: el.tagName, classe: classe.slice(0, 180),
+                testo: testo.slice(0, 650),
+                html: el.outerHTML.slice(0, 2200)
+            });
+            if (candidati.length >= 24) break;
+        }
+        const body = norm(document.body);
+        return {
+            url: location.href,
+            titolo: document.title,
+            conteggi_selettori: conteggi,
+            indicatori_live: candidati,
+            testo_body_inizio: body.slice(0, 5000),
+            testo_body_fine: body.slice(-2500)
+        };
+    }""")
+
 def diagnostica_blocchi_live(testo: str, solo_serie_d: bool = False) -> dict:
     """Mostra perché i blocchi FIPAV vengono eventualmente scartati."""
     righe = [pulisci_testo(x) for x in str(testo or "").splitlines()]
@@ -1360,6 +1405,7 @@ def estrai_dati_fipav():
                         diagnostica_live.setdefault("gironi", {})[girone["id"]] = {
                             "nome": girone["nome"],
                             "struttura_gare": diagnostica_struttura_gare_pagina(page),
+                            **({"struttura_live_dom": diagnostica_live_dom_girone(page)} if girone["id"] == "64141" else {}),
                             "righe_testuali_rilevanti": [
                                 r for r in righe
                                 if "JUNIOR" in r.upper() or "SUNSHINE" in r.upper()
