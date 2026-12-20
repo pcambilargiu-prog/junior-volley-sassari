@@ -1192,7 +1192,7 @@ def analizza_pagina_live_sassari(testo: str, solo_serie_d: bool = False) -> list
         # su righe diverse: leggere soltanto la riga del girone faceva scartare
         # le gare prima ancora di analizzare punteggio e squadre.
         for indice in range(inizio - 1, max(-1, inizio - 7), -1):
-            if re.search(r"\\bGirone\\s+[A-Z0-9]+", righe[indice], re.IGNORECASE):
+            if re.search(r"\bGirone\s+[A-Z0-9]+", righe[indice], re.IGNORECASE):
                 intestazione = " ".join(righe[max(0, indice - 2):indice + 1])
                 break
 
