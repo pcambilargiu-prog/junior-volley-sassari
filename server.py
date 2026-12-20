@@ -2033,6 +2033,8 @@ def api_diagnostica_serie_d():
             {"classe": x.get("classe", ""), "testo": x.get("testo", "")}
             for x in dom.get("indicatori_live", [])[:12]
         ],
+        "schede_con_punteggio_non_finale": dom.get("schede_con_punteggio_non_finale", [])[:20],
+        "schede_con_indicatori_stato": dom.get("schede_con_indicatori_stato", [])[:20],
         "testo_pagina": (dom.get("testo_body_inizio", "") or "")[:1800],
     })
 
