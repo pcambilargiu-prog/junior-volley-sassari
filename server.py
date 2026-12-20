@@ -2022,8 +2022,33 @@ def api_diagnostica_serie_d():
     garantisci_scraper()
     dati = diagnostica_live.get("gironi", {}).get("64141", {})
     dom = dati.get("struttura_live_dom", {})
+    regionale = diagnostica_live.get("regionale", {})
+    gare_serie_d = [
+        {
+            "data": g.get("data", ""),
+            "ora": g.get("ora", ""),
+            "casa": g.get("casa", ""),
+            "ospite": g.get("ospite", ""),
+            "score": g.get("score", ""),
+            "parziali": g.get("parziali", ""),
+            "stato_gara": g.get("stato_gara", ""),
+            "is_live": g.get("is_live", False),
+        }
+        for g in cache_dati.get("gare", [])
+        if str(g.get("girone_id", "")) in ("64141", "64124", "64139")
+    ]
     return jsonify({
         "girone": dati.get("nome", "Serie D Femminile"),
+        "fonte_live_regionale": {
+            "letto_il": regionale.get("letto_il", ""),
+            "url": regionale.get("url", ""),
+            "caratteri": regionale.get("caratteri", 0),
+            "righe": regionale.get("righe", 0),
+            "anteprima": regionale.get("anteprima", "")[:2400],
+            "gare_riconosciute": regionale.get("gare_riconosciute", 0),
+            "analisi_blocchi": regionale.get("analisi_blocchi", [])[:8],
+        },
+        "gare_serie_d_in_cache": gare_serie_d,
         "ultimo_aggiornamento": cache_dati.get("ultimo_aggiornamento"),
         "stato_scraper": cache_dati.get("stato", ""),
         "url_fipav": dom.get("url", ""),
