@@ -1993,6 +1993,27 @@ def api_diagnostica_live():
     return jsonify(diagnostica_live)
 
 
+@app.route("/api/diagnostica-seried")
+def api_diagnostica_serie_d():
+    """Restituisce solo i dati essenziali della diagnostica LIVE del Girone C."""
+    garantisci_scraper()
+    dati = diagnostica_live.get("gironi", {}).get("64141", {})
+    dom = dati.get("struttura_live_dom", {})
+    return jsonify({
+        "girone": dati.get("nome", "Serie D Femminile"),
+        "ultimo_aggiornamento": cache_dati.get("ultimo_aggiornamento"),
+        "stato_scraper": cache_dati.get("stato", ""),
+        "url_fipav": dom.get("url", ""),
+        "titolo_pagina": dom.get("titolo", ""),
+        "conteggi_selettori": dom.get("conteggi_selettori", {}),
+        "indicatori_live": [
+            {"classe": x.get("classe", ""), "testo": x.get("testo", "")}
+            for x in dom.get("indicatori_live", [])[:12]
+        ],
+        "testo_pagina": (dom.get("testo_body_inizio", "") or "")[:1800],
+    })
+
+
 @app.route("/api/diagnostica-sunshine-junior")
 def api_diagnostica_sunshine_junior():
     """Cerca le due squadre nei dati estratti e nella diagnostica DOM, senza imporre il punteggio."""
