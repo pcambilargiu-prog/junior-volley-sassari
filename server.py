@@ -1186,9 +1186,15 @@ def analizza_pagina_live_sassari(testo: str, solo_serie_d: bool = False) -> list
         # tutte le gare successive appartengono allo stesso girone finché
         # non compare una nuova intestazione.
         intestazione = ""
-        for riga_precedente in righe[:inizio]:
-            if re.search(r"\bGirone\s+[A-Z0-9]+", riga_precedente, re.IGNORECASE):
-                intestazione = riga_precedente
+        # La diagnostica ricostruisce correttamente l'intestazione usando
+        # anche le righe immediatamente precedenti a "Girone X".
+        # La pagina regionale separa spesso "Serie D Femminile" e "Girone C"
+        # su righe diverse: leggere soltanto la riga del girone faceva scartare
+        # le gare prima ancora di analizzare punteggio e squadre.
+        for indice in range(inizio - 1, max(-1, inizio - 7), -1):
+            if re.search(r"\\bGirone\\s+[A-Z0-9]+", righe[indice], re.IGNORECASE):
+                intestazione = " ".join(righe[max(0, indice - 2):indice + 1])
+                break
 
         girone_id = ""
         for pattern, gid in categorie:
