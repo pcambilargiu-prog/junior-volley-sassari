@@ -1129,12 +1129,35 @@ def diagnostica_live_dom_girone(page) -> dict:
             });
             if (candidati.length >= 24) break;
         }
+        const schede = Array.from(document.querySelectorAll('.match-card')).map(card => {
+            const facts = Array.from(card.querySelectorAll('.match-facts span')).map(norm);
+            const teams = Array.from(card.querySelectorAll('.match-teams > .team')).map(norm);
+            const scoreEl = card.querySelector('.match-teams > .score');
+            const score = scoreEl ? norm(scoreEl) : '';
+            const statusEls = Array.from(card.querySelectorAll('[class*=live], [class*=status], [class*=state], [class*=score]'));
+            return {
+                data: facts.join(' | '), squadre: teams, score,
+                classi_stato: statusEls.map(el => ({
+                    classe: typeof el.className === 'string' ? el.className : '',
+                    testo: norm(el).slice(0, 180),
+                    html: el.outerHTML.slice(0, 700)
+                })).slice(0, 8),
+                html_score: scoreEl ? scoreEl.outerHTML.slice(0, 1800) : ''
+            };
+        });
         const body = norm(document.body);
         return {
             url: location.href,
             titolo: document.title,
             conteggi_selettori: conteggi,
             indicatori_live: candidati,
+            schede_con_punteggio_non_finale: schede.filter(s => {
+                const m = s.score.match(/([0-3])\\s*[-–]\\s*([0-3])/);
+                return m && Math.max(Number(m[1]), Number(m[2])) < 3;
+            }).slice(0, 20),
+            schede_con_indicatori_stato: schede.filter(s =>
+                s.classi_stato.length || /live|in corso/i.test(s.score)
+            ).slice(0, 20),
             testo_body_inizio: body.slice(0, 5000),
             testo_body_fine: body.slice(-2500)
         };
