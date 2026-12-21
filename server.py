@@ -2031,6 +2031,59 @@ def api_risultati():
 
 
 @app.route("/api/diagnostica-live")
+def pagina_diagnostica_tempi():
+    """Pagina breve con i tempi di acquisizione FIPAV, senza il JSON completo."""
+    html = """<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tempi acquisizione FIPAV</title>
+<style>
+body{font-family:Arial,sans-serif;background:#090b12;color:#f8fafc;margin:0;padding:20px}
+main{max-width:620px;margin:auto}h2{font-size:21px;margin:4px 0 8px}
+p{color:#94a3b8;font-size:14px}table{width:100%;border-collapse:collapse;margin-top:18px}
+td{padding:12px 9px;border-bottom:1px solid #263244}
+td:last-child{text-align:right;font-weight:bold;font-variant-numeric:tabular-nums}
+#stato{margin-top:16px;color:#94a3b8;font-size:13px}
+</style>
+</head>
+<body><main>
+<h2>Tempi acquisizione FIPAV</h2>
+<p>Valori dell’ultimo ciclo completo. La pagina si aggiorna automaticamente.</p>
+<table id="tabella"><tbody><tr><td>In attesa della prima rilevazione…</td></tr></tbody></table>
+<div id="stato"></div>
+</main>
+<script>
+const nomi={"64141":"Serie D","64617":"Seconda Divisione","64512":"Terza Divisione","64514":"Under 19","64646":"Under 17","64530":"Under 15","64549":"Under 14"};
+async function aggiorna(){
+ try{
+  const r=await fetch("/api/diagnostica-live?_"+Date.now(),{cache:"no-store"});
+  const d=await r.json();const t=d.tempi_acquisizione;
+  if(!t){document.getElementById("stato").textContent="Rilevazione non ancora disponibile: attendi un ciclo completo.";return;}
+  const righe=[];
+  for(const id of ["64141","64617","64512","64514","64646","64530","64549"])
+   if(t.gironi&&t.gironi[id]!==undefined)righe.push([nomi[id],t.gironi[id]]);
+  if(t.live_sassari!==null&&t.live_sassari!==undefined)righe.push(["Live Sassari",t.live_sassari]);
+  if(t.live_regionale!==null&&t.live_regionale!==undefined)righe.push(["Live Regionale",t.live_regionale]);
+  if(t.totale_secondi!==undefined)righe.push(["TOTALE CICLO",t.totale_secondi]);
+  document.querySelector("#tabella tbody").innerHTML=righe.map(x=>"<tr><td>"+x[0]+"</td><td>"+Number(x[1]).toFixed(2)+" s</td></tr>").join("")||"<tr><td>Rilevazione in corso…</td></tr>";
+  document.getElementById("stato").textContent="Ultimo controllo: "+new Date().toLocaleTimeString("it-IT");
+ }catch(e){document.getElementById("stato").textContent="Dati temporaneamente non disponibili.";}
+}
+aggiorna();setInterval(aggiorna,10000);
+</script>
+</body></html>"""
+    return Response(html, mimetype="text/html; charset=utf-8",
+                    headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0"})
+
+
+@app.route("/diagnostica-tempi")
+def pagina_tempi_acquisizione():
+    garantisci_scraper()
+    return pagina_diagnostica_tempi()
+
+
 def api_diagnostica_live():
     garantisci_scraper()
     return jsonify(diagnostica_live)
