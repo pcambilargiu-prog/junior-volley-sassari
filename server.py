@@ -2030,7 +2030,6 @@ def api_risultati():
     return jsonify(cache_dati)
 
 
-@app.route("/api/diagnostica-live")
 def pagina_diagnostica_tempi():
     """Pagina breve con i tempi di acquisizione FIPAV, senza il JSON completo."""
     html = """<!doctype html>
@@ -2084,6 +2083,7 @@ def pagina_tempi_acquisizione():
     return pagina_diagnostica_tempi()
 
 
+@app.route("/api/diagnostica-live")
 def api_diagnostica_live():
     garantisci_scraper()
     return jsonify(diagnostica_live)
