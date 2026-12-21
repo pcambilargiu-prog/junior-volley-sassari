@@ -1170,7 +1170,7 @@ def diagnostica_blocchi_live(testo: str, solo_serie_d: bool = False) -> dict:
         (r"\bU\s*19\s*F?\b", "64514"), (r"\bU\s*17\s*F?\b", "64646"),
         (r"\bU\s*15\s*F?\b", "64530"), (r"\bU\s*14\s*F?\b", "64549"),
         (r"SERIE\s+D", "64141"),
-        (r"2\s*[ªA]\s*DIVISIONE|SECONDA\s+DIVISIONE", "64617"),
+        (r"2\s*D\s*F|2\s*[ªA]\s*DIVISIONE|SECONDA\s+DIVISIONE", "64617"),
         (r"3\s*[ªA]\s*DIVISIONE|TERZA\s+DIVISIONE|3DFU", "64512"),
     ]
     indici = [i for i, x in enumerate(righe) if re.match(r"^Gara\s+\d+\b", x, re.I)]
@@ -1234,7 +1234,7 @@ def analizza_pagina_live_sassari(testo: str, solo_serie_d: bool = False) -> list
         (r"\bU\s*15\s*F?\b", "64530"),
         (r"\bU\s*14\s*F?\b", "64549"),
         (r"SERIE\s+D", "64141"),
-        (r"2\s*[ªA]\s*DIVISIONE|SECONDA\s+DIVISIONE", "64617"),
+        (r"2\s*D\s*F|2\s*[ªA]\s*DIVISIONE|SECONDA\s+DIVISIONE", "64617"),
         (r"3\s*[ªA]\s*DIVISIONE|TERZA\s+DIVISIONE|3DFU", "64512"),
     ]
 
