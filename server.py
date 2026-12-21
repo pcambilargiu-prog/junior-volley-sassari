@@ -1410,7 +1410,10 @@ def estrai_dati_fipav():
                 )
                 page = context.new_page()
 
+                tempi_acquisizione = {"gironi": {}, "live_sassari": None, "live_regionale": None}
+                inizio_ciclo = time.perf_counter()
                 for girone in GIRONI:
+                    inizio_girone = time.perf_counter()
                     try:
                         page.goto(girone["url"], wait_until="domcontentloaded", timeout=35000)
                         page.wait_for_timeout(3500)
@@ -1602,7 +1605,9 @@ def estrai_dati_fipav():
                             cache_dati.setdefault("classifiche", {}).update({girone["id"]: classif})
                         if target_diag is not None:
                             diagnostica_scraper_target = dict(target_diag)
+                        tempi_acquisizione["gironi"][girone["id"]] = round(time.perf_counter() - inizio_girone, 2)
                     except Exception as e_girone:
+                        tempi_acquisizione["gironi"][girone["id"]] = round(time.perf_counter() - inizio_girone, 2)
                         if girone["id"] == "64617":
                             diagnostica_scraper_target = {
                                 "girone_id": girone["id"],
@@ -1612,6 +1617,7 @@ def estrai_dati_fipav():
 
 
                 # Fonte dedicata alle partite del giorno e ai punteggi Live del C.T. Sassari.
+                inizio_live_sassari = time.perf_counter()
                 try:
                     page.goto(f"https://public.fipavonline.it/live?comi=19094&_={int(time.time())}",
                               wait_until="domcontentloaded", timeout=35000)
@@ -1654,8 +1660,11 @@ def estrai_dati_fipav():
                             nuove_gare.append(gara_live)
                 except Exception as e_live:
                     print(f"[ERRORE LIVE SASSARI] {e_live}", flush=True)
+                finally:
+                    tempi_acquisizione["live_sassari"] = round(time.perf_counter() - inizio_live_sassari, 2)
 
                 # Fonte Live regionale: la Serie D Femminile appartiene al Comitato Regionale Sardegna.
+                inizio_live_regionale = time.perf_counter()
                 try:
                     page.goto(f"https://public.fipavonline.it/live?comi=19000&_={int(time.time())}",
                               wait_until="domcontentloaded", timeout=35000)
@@ -1700,6 +1709,11 @@ def estrai_dati_fipav():
                             nuove_gare.append(gara_live)
                 except Exception as e_live_regionale:
                     print(f"[ERRORE LIVE REGIONALE SERIE D] {e_live_regionale}", flush=True)
+                finally:
+                    tempi_acquisizione["live_regionale"] = round(time.perf_counter() - inizio_live_regionale, 2)
+
+                tempi_acquisizione["totale_secondi"] = round(time.perf_counter() - inizio_ciclo, 2)
+                diagnostica_live["tempi_acquisizione"] = tempi_acquisizione
 
             nuove_gare.sort(key=lambda g: g["timestamp"])
             cache_dati = {
