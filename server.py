@@ -1374,17 +1374,10 @@ def analizza_pagina_live_sassari(testo: str, solo_serie_d: bool = False) -> list
             "_gruppo_live": f"{girone_id}|{intestazione}",
         })
 
-    # In entrambe le fonti mostriamo tutte le gare dei gironi
-    # in cui compare almeno una squadra Junior, non soltanto la gara Junior.
-    gruppi_con_junior = {
-        gara["_gruppo_live"] for gara in risultati
-        if gara.get("is_junior")
-    }
-    risultati = [
-        gara for gara in risultati
-        if gara["_gruppo_live"] in gruppi_con_junior
-        or gara.get("girone_id") == "64512"
-    ]
+    # Le categorie configurate in GIRONI sono già i gironi che contengono
+    # squadre Junior. Non filtrare in base alla presenza della gara Junior
+    # nella pagina Live: se la Junior non sta giocando, le altre gare del
+    # suo girone devono comunque comparire.
     for gara in risultati:
         gara.pop("_gruppo_live", None)
     return risultati
