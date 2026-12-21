@@ -797,8 +797,7 @@ def costruisci_html(
         "  <link rel='apple-touch-icon' href='/logo.jpg?v=20261217b' />",
         "  <title>Risultati</title>",
         "  <style>",
-        "    :root { --bg:#090b12; --surface:#121624; --surface-2:#1b2236; --border:rgba(255,255,255,0.13); --text:#f8fafc; --muted:#cbd5e1; --junior:#10b981; --live:#f43f5e; }",
-        "    * { box-sizing:border-box; margin:0; padding:0; }",
+        "    :root { --bg:#090b12; --surface:#121624; --surface-2:#1b2236; --border:rgba(255,255,255,0.13); --text:#f8fafc; --muted:#cbd5e1; --junior:#10b981; --live:#f43f5e; }",        "    * { box-sizing:border-box; margin:0; padding:0; }",
         "    @keyframes heroShift { 0% { background-position:0% 50%; } 50% { background-position:100% 50%; } 100% { background-position:0% 50%; } }",
         "    body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; background-color:var(--bg); background-image:radial-gradient(circle at 12% 8%,rgba(245,158,11,0.22),transparent 36%),radial-gradient(circle at 88% 14%,rgba(168,85,247,0.24),transparent 38%),radial-gradient(circle at 75% 78%,rgba(45,212,191,0.18),transparent 42%),radial-gradient(circle at 22% 85%,rgba(244,63,94,0.16),transparent 40%); color:var(--text); min-height:100vh; padding:16px 14px 48px; }",
         "    .box { max-width:680px; margin:0 auto; }",
@@ -1394,6 +1393,7 @@ def estrai_dati_fipav():
     global cache_dati
     cache_dati["stato"] = "Sincronizzazione in corso..."
     while True:
+        inizio_intervallo = time.perf_counter()
         nuove_gare = []
         nuove_classifiche = {g["id"]: [] for g in GIRONI}
         viste = set()
@@ -1416,7 +1416,18 @@ def estrai_dati_fipav():
                     inizio_girone = time.perf_counter()
                     try:
                         page.goto(girone["url"], wait_until="domcontentloaded", timeout=35000)
-                        page.wait_for_timeout(3500)
+                        try:
+                            page.wait_for_function(
+                                """() => {
+                                    const body = document.body?.innerText || "";
+                                    return /Gara\\s+\\d+/i.test(body)
+                                        || document.querySelectorAll(".match-card").length > 0
+                                        || document.querySelectorAll("table tbody tr").length > 1;
+                                }""",
+                                timeout=3500,
+                            )
+                        except Exception:
+                            pass
                         righe = raccogli_righe_pagina(page)
                         # Acquisire le gare prima di eventuali clic sulla scheda Classifica:
                         # il cambio scheda sostituisce il calendario nel DOM.
@@ -1597,8 +1608,7 @@ def estrai_dati_fipav():
                                     "campionato_short": girone["short"],
                                     **info,
                                 })
-                        # Al primo avvio pubblica progressivamente le gare già lette:
-                        # la Serie D è il primo girone e contiene anche i punteggi LIVE.
+                        # Al primo avvio pubblica progressivamente le gare già lette:                        # la Serie D è il primo girone e contiene anche i punteggi LIVE.
                         # Evita che l’app resti vuota mentre lo scraper completa gli altri gironi.
                         if cache_dati.get("ultimo_aggiornamento") is None:
                             cache_dati["gare"] = list(nuove_gare)
@@ -1621,7 +1631,13 @@ def estrai_dati_fipav():
                 try:
                     page.goto(f"https://public.fipavonline.it/live?comi=19094&_={int(time.time())}",
                               wait_until="domcontentloaded", timeout=35000)
-                    page.wait_for_timeout(6500)
+                    try:
+                        page.wait_for_function(
+                            """() => /Gara\\s+\\d+/i.test(document.body?.innerText || "")""",
+                            timeout=6500,
+                        )
+                    except Exception:
+                        pass
                     testo_live = page.locator("body").inner_text(timeout=10000)
                     diagnostica_live["sassari"] = {
                         "letto_il": ora_italia().strftime("%d/%m/%Y %H:%M:%S"),
@@ -1668,7 +1684,13 @@ def estrai_dati_fipav():
                 try:
                     page.goto(f"https://public.fipavonline.it/live?comi=19000&_={int(time.time())}",
                               wait_until="domcontentloaded", timeout=35000)
-                    page.wait_for_timeout(6500)
+                    try:
+                        page.wait_for_function(
+                            """() => /Gara\\s+\\d+/i.test(document.body?.innerText || "")""",
+                            timeout=6500,
+                        )
+                    except Exception:
+                        pass
                     testo_live_regionale = page.locator("body").inner_text(timeout=10000)
                     diagnostica_live["regionale"] = {
                         "letto_il": ora_italia().strftime("%d/%m/%Y %H:%M:%S"),
@@ -1732,7 +1754,7 @@ def estrai_dati_fipav():
                 except Exception:
                     pass
 
-        time.sleep(60)
+        time.sleep(max(0, 60 - (time.perf_counter() - inizio_intervallo)))
 
 
 _lock = threading.Lock()
