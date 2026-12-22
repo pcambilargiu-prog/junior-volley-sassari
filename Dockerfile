@@ -15,4 +15,4 @@ RUN python3 -m playwright install --with-deps chromium
 COPY . .
 
 ENV PORT=10000
-CMD ["gunicorn", "--bind", "0.0.0.0:10000", "server:app"]
+CMD ["gunicorn", "--bind", "0.0.0.0:10000", "--workers", "1", "--threads", "4", "--timeout", "210", "server:app"]
