@@ -2167,6 +2167,64 @@ def api_diagnostica_u17():
     garantisci_scraper()
     return jsonify(diagnostica_girone_u17)
 
+@app.route("/api/diagnostica-gare-estranee-u17")
+def api_diagnostica_gare_estranee_u17():
+    """Cerca in tutta la cache le due gare U17 segnalate come estranee."""
+    garantisci_scraper()
+    gare = cache_dati.get("gare") or []
+    coppie = [
+        ("ORION", "SORSO"),
+        ("TORRES", "CENTRO STORICO CASTELSARDO"),
+    ]
+    parole = ("ORION", "SORSO", "TORRES", "CENTRO STORICO CASTELSARDO")
+
+    def testo_gara(g):
+        return " ".join(str(g.get(k) or "") for k in ("casa", "ospite")).upper()
+
+    risultati = []
+    candidate = []
+    conteggi = {}
+    for g in gare:
+        testo = testo_gara(g)
+        if any(parola in testo for parola in parole):
+            candidate.append({
+                "girone_id": str(g.get("girone_id") or ""),
+                "campionato": g.get("campionato", ""),
+                "campionato_short": g.get("campionato_short", ""),
+                "data": g.get("data", ""),
+                "ora": g.get("ora", ""),
+                "casa": g.get("casa", ""),
+                "ospite": g.get("ospite", ""),
+                "score": g.get("score", ""),
+                "stato_gara": g.get("stato_gara", ""),
+            })
+            gid = str(g.get("girone_id") or "senza_girone")
+            conteggi[gid] = conteggi.get(gid, 0) + 1
+        for prima, seconda in coppie:
+            if prima in testo and seconda in testo:
+                risultati.append({
+                    "coppia": prima + " - " + seconda,
+                    "girone_id": str(g.get("girone_id") or ""),
+                    "campionato": g.get("campionato", ""),
+                    "campionato_short": g.get("campionato_short", ""),
+                    "data": g.get("data", ""),
+                    "ora": g.get("ora", ""),
+                    "casa": g.get("casa", ""),
+                    "ospite": g.get("ospite", ""),
+                    "score": g.get("score", ""),
+                    "stato_gara": g.get("stato_gara", ""),
+                })
+    return jsonify({
+        "letto_il": ora_italia().strftime("%d/%m/%Y %H:%M:%S"),
+        "ultimo_aggiornamento_cache": cache_dati.get("ultimo_aggiornamento"),
+        "stato_scraper": cache_dati.get("stato", ""),
+        "totale_gare_cache": len(gare),
+        "gare_esatte_trovate": risultati,
+        "candidate_con_squadre_segnalate": candidate,
+        "conteggi_candidate_per_girone": conteggi,
+        "nota": "La ricerca riguarda tutta la cache, non soltanto il girone U17 64646."
+    })
+
 
 @app.route("/api/diagnostica-seried")
 def api_diagnostica_serie_d():
