@@ -119,6 +119,7 @@ cache_dati = {
 # Ultima lettura diagnostica delle due pagine Live FIPAV.
 diagnostica_live = {"sassari": {}, "regionale": {}}
 diagnostica_scraper_target = {}
+diagnostica_girone_u17 = {}
 
 PAROLE_SCARTO_RIGA = [
     "COMITATO REGIONALE",
@@ -1601,6 +1602,38 @@ def estrai_dati_fipav():
                                     "campionato_short": girone["short"],
                                     **info,
                                 })
+                        if girone["id"] == "64646":
+                            global diagnostica_girone_u17
+                            diagnostica_girone_u17 = {
+                                "letto_il": ora_italia().strftime("%d/%m/%Y %H:%M:%S"),
+                                "girone_richiesto": girone["id"],
+                                "url_richiesto": girone["url"],
+                                "url_effettivo": page.url,
+                                "titolo_pagina": page.title(),
+                                "percorso_parser": "match-card" if match_cards else "fallback-righe",
+                                "numero_match_card": len(match_cards),
+                                "match_cards": [
+                                    {
+                                        "data_ora": c.get("data_ora", ""),
+                                        "casa": c.get("casa", ""),
+                                        "ospite": c.get("ospite", ""),
+                                        "score": c.get("score", ""),
+                                        "parziali": c.get("parziali", ""),
+                                    } for c in match_cards[:80]
+                                ],
+                                "righe_fallback": [str(x)[:350] for x in righe[:35]] if not match_cards else [],
+                                "inizio_pagina": (page.locator("body").inner_text(timeout=5000) or "")[:1600],
+                                "gare_importate": [
+                                    {
+                                        "data": g.get("data", ""),
+                                        "ora": g.get("ora", ""),
+                                        "casa": g.get("casa", ""),
+                                        "ospite": g.get("ospite", ""),
+                                        "score": g.get("score", ""),
+                                    } for g in nuove_gare if g.get("girone_id") == "64646"
+                                ],
+                            }
+
                         # Al primo avvio pubblica progressivamente le gare già lette:                        # la Serie D è il primo girone e contiene anche i punteggi LIVE.
                         # Evita che l’app resti vuota mentre lo scraper completa gli altri gironi.
                         if cache_dati.get("ultimo_aggiornamento") is None:
@@ -2127,6 +2160,12 @@ def pagina_tempi_acquisizione():
 def api_diagnostica_live():
     garantisci_scraper()
     return jsonify(diagnostica_live)
+
+
+@app.route("/api/diagnostica-u17")
+def api_diagnostica_u17():
+    garantisci_scraper()
+    return jsonify(diagnostica_girone_u17)
 
 
 @app.route("/api/diagnostica-seried")
