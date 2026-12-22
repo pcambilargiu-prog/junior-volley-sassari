@@ -875,11 +875,14 @@ def costruisci_html(
     ]
 
     ha_dati = bool(gare_all) or any(bool(v) for v in classifiche.values())
-    if not ha_dati:
+    if cache_dati.get("ultimo_aggiornamento") is None:
+        # Durante il primo avvio lo scraper pubblica i gironi progressivamente.
+        # Mantieni il refresh breve finché non ha completato tutti i gironi:
+        # la presenza dei primi dati (Serie D) non deve rallentare l'arrivo
+        # dei successivi gironi territoriali di Sassari.
         righe.append("  <meta http-equiv='refresh' content='5' />")
     else:
-        # La pagina è HTML generato lato server: ricaricala periodicamente
-        # per mostrare i nuovi dati della cache senza intervento manuale.
+        # A sincronizzazione completa, torna al refresh normale.
         righe.append("  <meta http-equiv='refresh' content='30' />")
 
     jr_flag = "1" if solo_junior else "0"
