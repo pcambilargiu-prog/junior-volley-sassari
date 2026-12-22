@@ -1893,6 +1893,11 @@ def crea_pdf_calendario_junior():
     col_w = larghezza_griglia / 7
     y_testa = altezza - 18
 
+    # Turni domenicali alternati: prima domenica di turno 17 gennaio 2027,
+    # poi ogni 14 giorni fino all'ultima data presente nel calendario.
+    prima_domenica_turno = date(2027, 1, 17)
+    ultima_data_calendario = max(gare_per_data)
+
     for anno, mese in sorted(mesi_presenti):
         primo = date(anno, mese, 1)
         inizio = primo - timedelta(days=primo.weekday())
@@ -1933,10 +1938,20 @@ def crea_pdf_calendario_junior():
             for colonna in range(7):
                 x = margine_x + colonna * col_w
                 d = inizio + timedelta(days=settimana * 7 + colonna)
-                pdf.setFillColor(colors.white)
+                domenica_di_turno = (
+                    d >= prima_domenica_turno
+                    and d <= ultima_data_calendario
+                    and (d - prima_domenica_turno).days % 14 == 0
+                )
+                pdf.setFillColor(
+                    colors.HexColor("#FFF7ED") if domenica_di_turno else colors.white
+                )
                 pdf.rect(x, y_bottom, col_w, riga_h, fill=1, stroke=0)
-                pdf.setStrokeColor(colors.HexColor("#CBD5E1"))
-                pdf.setLineWidth(0.45)
+                pdf.setStrokeColor(
+                    colors.HexColor("#F59E0B") if domenica_di_turno
+                    else colors.HexColor("#CBD5E1")
+                )
+                pdf.setLineWidth(0.8 if domenica_di_turno else 0.45)
                 pdf.rect(x, y_bottom, col_w, riga_h, fill=0, stroke=1)
 
                 # Le celle fuori dal mese restano vuote: niente date né gare
@@ -1947,6 +1962,10 @@ def crea_pdf_calendario_junior():
                 pdf.setFillColor(colors.HexColor("#334155"))
                 pdf.setFont("Helvetica-Bold", 7.5)
                 pdf.drawString(x + 4, y_top - 11, str(d.day))
+                if domenica_di_turno:
+                    pdf.setFillColor(colors.HexColor("#9A3412"))
+                    pdf.setFont("Helvetica-Bold", 5.5)
+                    pdf.drawRightString(x + col_w - 4, y_top - 11, "DI TURNO")
 
                 eventi = sorted(
                     gare_per_data.get(d, []),
