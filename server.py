@@ -1431,7 +1431,7 @@ def analizza_pagina_live_sassari(testo: str, solo_serie_d: bool = False) -> list
     return risultati
 
 def estrai_dati_fipav():
-    global cache_dati, _ciclo_in_corso
+    global cache_dati, _ciclo_in_corso, _cicli_completati
     cache_dati["stato"] = "Sincronizzazione in corso..."
     while True:
         with _lock:
@@ -1827,6 +1827,7 @@ def estrai_dati_fipav():
                 except Exception:
                     pass
             with _lock:
+                _cicli_completati += 1
                 _ciclo_in_corso = False
 
         # Se è arrivata una richiesta manuale durante il ciclo, avvia
@@ -1848,6 +1849,7 @@ _lock = threading.Lock()
 _avviato = False
 _ciclo_in_corso = False
 _richiesta_aggiornamento = threading.Event()
+_cicli_completati = 0
 
 
 def garantisci_scraper():
@@ -2162,16 +2164,21 @@ def calendario_junior_pdf():
 
 @app.route("/aggiorna")
 def aggiorna_subito():
-    """Richiede un ciclo FIPAV immediato e attende la pubblicazione della cache completa."""
+    """Richiede un ciclo FIPAV e attende proprio il ciclo attivato dal pulsante."""
+    global _cicli_completati
     garantisci_scraper()
-    precedente = cache_dati.get("ultimo_aggiornamento")
-    # Accoda sempre la richiesta: se un ciclo è già in corso,
-    # il thread partirà subito con un nuovo ciclo appena avrà terminato.
-    _richiesta_aggiornamento.set()
+
+    # Se una sincronizzazione è già in corso, quella non soddisfa la
+    # richiesta manuale: attendiamo anche il ciclo successivo.
+    with _lock:
+        cicli_target = _cicli_completati + (2 if _ciclo_in_corso else 1)
+        _richiesta_aggiornamento.set()
 
     scadenza = time.monotonic() + 150
     while time.monotonic() < scadenza:
-        if cache_dati.get("ultimo_aggiornamento") != precedente and cache_dati.get("ultimo_aggiornamento"):
+        with _lock:
+            completato = _cicli_completati >= cicli_target
+        if completato and cache_dati.get("ultimo_aggiornamento"):
             destinazione = request.args.get("return", "/")
             if not destinazione.startswith("/") or destinazione.startswith("//"):
                 destinazione = "/"
@@ -2181,7 +2188,7 @@ def aggiorna_subito():
     return Response(
         "Aggiornamento non completato entro il tempo previsto. Riprova tra poco.",
         status=504, mimetype="text/plain; charset=utf-8",
-        headers={"Cache-Control": "no-store"},
+        headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0"},
     )
 
 
