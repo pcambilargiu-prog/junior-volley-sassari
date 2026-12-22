@@ -1898,8 +1898,9 @@ def crea_pdf_calendario_junior():
         inizio = primo - timedelta(days=primo.weekday())
         prossimo_mese = date(anno + (mese == 12), 1 if mese == 12 else mese + 1, 1)
         ultimo = prossimo_mese - timedelta(days=1)
-        fine = ultimo + timedelta(days=6 - ultimo.weekday())
-        settimane = ((fine - inizio).days + 1) // 7
+        # La griglia mantiene l'allineamento dei giorni della settimana,
+        # ma mostra soltanto le date appartenenti al mese corrente.
+        settimane = ((ultimo - inizio).days + 7) // 7
 
         pdf.setFillColor(colors.HexColor("#172554"))
         pdf.setFont("Helvetica-Bold", 16)
@@ -1932,14 +1933,18 @@ def crea_pdf_calendario_junior():
             for colonna in range(7):
                 x = margine_x + colonna * col_w
                 d = inizio + timedelta(days=settimana * 7 + colonna)
-                pdf.setFillColor(colors.white if d.month == mese else colors.HexColor("#F8FAFC"))
+                pdf.setFillColor(colors.white)
                 pdf.rect(x, y_bottom, col_w, riga_h, fill=1, stroke=0)
                 pdf.setStrokeColor(colors.HexColor("#CBD5E1"))
                 pdf.setLineWidth(0.45)
                 pdf.rect(x, y_bottom, col_w, riga_h, fill=0, stroke=1)
 
-                pdf.setFillColor(colors.HexColor("#334155") if d.month == mese
-                                 else colors.HexColor("#94A3B8"))
+                # Le celle fuori dal mese restano vuote: niente date né gare
+                # del mese precedente o successivo nella pagina corrente.
+                if d.month != mese:
+                    continue
+
+                pdf.setFillColor(colors.HexColor("#334155"))
                 pdf.setFont("Helvetica-Bold", 7.5)
                 pdf.drawString(x + 4, y_top - 11, str(d.day))
 
