@@ -8,7 +8,7 @@ import threading
 from urllib.parse import quote_plus
 from datetime import datetime
 from zoneinfo import ZoneInfo
-from flask import Flask, jsonify, Response, request, send_from_directory
+from flask import Flask, jsonify, Response, request, send_from_directory, redirect
 from playwright.sync_api import sync_playwright
 
 app = Flask(__name__)
@@ -909,7 +909,7 @@ def costruisci_html(
         "            <h1>Risultati &amp; Calendario</h1>",
         "          </div>",
         "        </div>",
-        f"        <a class='btn' href='{curr_href}'>Aggiorna</a>",
+        f"        <a class='btn' href='/aggiorna?return={quote_plus(curr_href)}'>Aggiorna</a>",
         "      </div>",
         f"      <div class='muted'>Stato: {stato} · Aggiornamento: {agg}</div>",
         "    </section>",
@@ -1395,9 +1395,11 @@ def analizza_pagina_live_sassari(testo: str, solo_serie_d: bool = False) -> list
     return risultati
 
 def estrai_dati_fipav():
-    global cache_dati
+    global cache_dati, _ciclo_in_corso
     cache_dati["stato"] = "Sincronizzazione in corso..."
     while True:
+        with _lock:
+            _ciclo_in_corso = True
         inizio_intervallo = time.perf_counter()
         nuove_gare = []
         nuove_classifiche = {g["id"]: [] for g in GIRONI}
@@ -1788,12 +1790,18 @@ def estrai_dati_fipav():
                     browser.close()
                 except Exception:
                     pass
+            with _lock:
+                _ciclo_in_corso = False
 
-        time.sleep(max(0, 60 - (time.perf_counter() - inizio_intervallo)))
+        attesa = max(0, 60 - (time.perf_counter() - inizio_intervallo))
+        _richiesta_aggiornamento.wait(timeout=attesa)
+        _richiesta_aggiornamento.clear()
 
 
 _lock = threading.Lock()
 _avviato = False
+_ciclo_in_corso = False
+_richiesta_aggiornamento = threading.Event()
 
 
 def garantisci_scraper():
@@ -2103,6 +2111,31 @@ def calendario_junior_pdf():
             "Pragma": "no-cache",
             "Expires": "0",
         }
+    )
+
+
+@app.route("/aggiorna")
+def aggiorna_subito():
+    """Richiede un ciclo FIPAV immediato e attende la pubblicazione della cache completa."""
+    garantisci_scraper()
+    precedente = cache_dati.get("ultimo_aggiornamento")
+    with _lock:
+        if not _ciclo_in_corso:
+            _richiesta_aggiornamento.set()
+
+    scadenza = time.monotonic() + 150
+    while time.monotonic() < scadenza:
+        if cache_dati.get("ultimo_aggiornamento") != precedente and cache_dati.get("ultimo_aggiornamento"):
+            destinazione = request.args.get("return", "/")
+            if not destinazione.startswith("/") or destinazione.startswith("//"):
+                destinazione = "/"
+            return redirect(destinazione)
+        time.sleep(0.25)
+
+    return Response(
+        "Aggiornamento non completato entro il tempo previsto. Riprova tra poco.",
+        status=504, mimetype="text/plain; charset=utf-8",
+        headers={"Cache-Control": "no-store"},
     )
 
 
