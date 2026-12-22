@@ -210,7 +210,9 @@ ICONA_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
   <text x="128" y="213" text-anchor="middle" font-family="Arial,sans-serif" font-size="22" font-weight="900" letter-spacing="2" fill="#fef3c7">JUNIOR SASSARI</text>
 </svg>"""
 
-SW_JS = """self.addEventListener('install', event => {
+SW_JS = """const CACHE_NAME = 'junior-risultati-home-v1';
+
+self.addEventListener('install', event => {
   self.skipWaiting();
 });
 
@@ -220,6 +222,40 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
+
+  const url = new URL(event.request.url);
+  const isHomeNavigation =
+    event.request.mode === 'navigate' &&
+    url.origin === self.location.origin &&
+    url.pathname === '/';
+
+  if (isHomeNavigation) {
+    // Mostra subito l'ultima pagina completa salvata sul dispositivo.
+    // Nel frattempo aggiorna la copia locale dal server.
+    const aggiornamento = fetch(event.request).then(async response => {
+      if (response.ok) {
+        const html = await response.clone().text();
+        const paginaCompleta =
+          !html.includes('Sincronizzazione in corso dai 7 gironi FIPAV') &&
+          !html.includes('Stato: Errore:');
+        if (paginaCompleta) {
+          const cache = await caches.open(CACHE_NAME);
+          await cache.put(event.request, response.clone());
+        }
+      }
+      return response;
+    });
+
+    event.waitUntil(aggiornamento.then(() => undefined).catch(() => undefined));
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE_NAME);
+      const salvata = await cache.match(event.request);
+      if (salvata) return salvata;
+      return aggiornamento;
+    })());
+    return;
+  }
+
   event.respondWith(
     fetch(event.request).catch(() => caches.match(event.request))
   );
