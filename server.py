@@ -210,7 +210,7 @@ ICONA_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
   <text x="128" y="213" text-anchor="middle" font-family="Arial,sans-serif" font-size="22" font-weight="900" letter-spacing="2" fill="#fef3c7">JUNIOR SASSARI</text>
 </svg>"""
 
-SW_JS = """const CACHE_NAME = 'junior-risultati-home-v1';
+SW_JS = """const CACHE_NAME = 'junior-risultati-home-v2';
 
 self.addEventListener('install', event => {
   self.skipWaiting();
@@ -1019,7 +1019,7 @@ def costruisci_html(
         "    <script>",
         "      if ('serviceWorker' in navigator) {",
         "        window.addEventListener('load', () => {",
-        "          navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(() => {});",
+        "          navigator.serviceWorker.register('/sw.js?v=2', { updateViaCache: 'none' }).catch(() => {});",
         "        });",
         "      }",
         "      setTimeout(function refreshAutomatico() {",
