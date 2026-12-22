@@ -227,7 +227,8 @@ self.addEventListener('fetch', event => {
   const isHomeNavigation =
     event.request.mode === 'navigate' &&
     url.origin === self.location.origin &&
-    url.pathname === '/';
+    url.pathname === '/' &&
+    !url.searchParams.has('_auto');
 
   if (isHomeNavigation) {
     // Mostra subito l'ultima pagina completa salvata sul dispositivo.
@@ -911,15 +912,8 @@ def costruisci_html(
     ]
 
     ha_dati = bool(gare_all) or any(bool(v) for v in classifiche.values())
-    if cache_dati.get("ultimo_aggiornamento") is None:
-        # Durante il primo avvio lo scraper pubblica i gironi progressivamente.
-        # Mantieni il refresh breve finché non ha completato tutti i gironi:
-        # la presenza dei primi dati (Serie D) non deve rallentare l'arrivo
-        # dei successivi gironi territoriali di Sassari.
-        righe.append("  <meta http-equiv='refresh' content='5' />")
-    else:
-        # A sincronizzazione completa, torna al refresh normale.
-        righe.append("  <meta http-equiv='refresh' content='30' />")
+    # Il refresh automatico usa un parametro univoco per evitare che
+    # il service worker mostri una copia HTML precedente della home.
 
     jr_flag = "1" if solo_junior else "0"
     jr_toggle = "0" if solo_junior else "1"
@@ -1028,6 +1022,11 @@ def costruisci_html(
         "          navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(() => {});",
         "        });",
         "      }",
+        "      setTimeout(function refreshAutomatico() {",
+        "        const url = new URL(window.location.href);",
+        "        url.searchParams.set('_auto', Date.now().toString());",
+        "        window.location.replace(url.pathname + url.search + url.hash);",
+        "      }, 30000);",
         "    </script>",
         "  </div>",
         "</body>",
