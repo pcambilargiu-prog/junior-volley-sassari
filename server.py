@@ -1793,9 +1793,15 @@ def estrai_dati_fipav():
             with _lock:
                 _ciclo_in_corso = False
 
-        attesa = max(0, 60 - (time.perf_counter() - inizio_intervallo))
-        _richiesta_aggiornamento.wait(timeout=attesa)
-        _richiesta_aggiornamento.clear()
+        # Se è arrivata una richiesta manuale durante il ciclo, avvia
+        # subito il successivo senza alterare la cadenza automatica.
+        with _lock:
+            richiesta_manual = _richiesta_aggiornamento.is_set()
+            if richiesta_manual:
+                _richiesta_aggiornamento.clear()
+        if not richiesta_manual:
+            attesa = max(0, 60 - (time.perf_counter() - inizio_intervallo))
+            _richiesta_aggiornamento.wait(timeout=attesa)
 
 
 _lock = threading.Lock()
@@ -2119,9 +2125,9 @@ def aggiorna_subito():
     """Richiede un ciclo FIPAV immediato e attende la pubblicazione della cache completa."""
     garantisci_scraper()
     precedente = cache_dati.get("ultimo_aggiornamento")
-    with _lock:
-        if not _ciclo_in_corso:
-            _richiesta_aggiornamento.set()
+    # Accoda sempre la richiesta: se un ciclo è già in corso,
+    # il thread partirà subito con un nuovo ciclo appena avrà terminato.
+    _richiesta_aggiornamento.set()
 
     scadenza = time.monotonic() + 150
     while time.monotonic() < scadenza:
