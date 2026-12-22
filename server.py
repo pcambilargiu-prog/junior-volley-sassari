@@ -5,6 +5,7 @@ import time
 import zlib
 import struct
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote_plus
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -1394,6 +1395,286 @@ def analizza_pagina_live_sassari(testo: str, solo_serie_d: bool = False) -> list
         gara.pop("_gruppo_live", None)
     return risultati
 
+def acquisisci_girone_indipendente(girone):
+    global diagnostica_girone_u17, diagnostica_scraper_target
+    nuove_gare = []
+    nuove_classifiche = {girone["id"]: []}
+    viste = set()
+    diagnostica_live = {"gironi": {}}
+    tempo_girone = 0
+    browser = None
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(
+                headless=True,
+                args=["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--single-process"],
+            )
+            context = browser.new_context(
+                user_agent="Mozilla/5.0 (Linux; Android 13; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Mobile Safari/537.36",
+                locale="it-IT",
+            )
+            page = context.new_page()
+            inizio_girone = time.perf_counter()
+            try:
+                page.goto(girone["url"], wait_until="domcontentloaded", timeout=35000)
+                try:
+                    page.wait_for_function(
+                        """() => {
+                            const body = document.body?.innerText || "";
+                            return /Gara\\s+\\d+/i.test(body)
+                                || document.querySelectorAll(".match-card").length > 0
+                                || document.querySelectorAll("table tbody tr").length > 1;
+                        }""",
+                        timeout=3500,
+                    )
+                except Exception:
+                    pass
+                righe = raccogli_righe_pagina(page)
+                # Acquisire le gare prima di eventuali clic sulla scheda Classifica:
+                # il cambio scheda sostituisce il calendario nel DOM.
+                match_cards = raccogli_gare_match_cards(page)
+                target_diag = {
+                    "girone_id": girone["id"],
+                    "schede_totali": len(match_cards),
+                    "schede_target": [],
+                } if girone["id"] == "64617" else None
+    
+                celle_tab = raccogli_celle_tabelle(page)
+                diagnostica_live.setdefault("gironi", {})[girone["id"]] = {
+                    "nome": girone["nome"],
+                    "struttura_gare": diagnostica_struttura_gare_pagina(page),
+                    **({"struttura_live_dom": diagnostica_live_dom_girone(page)} if girone["id"] == "64141" else {}),
+                    "righe_testuali_rilevanti": [
+                        r for r in righe
+                        if "JUNIOR" in r.upper() or "SUNSHINE" in r.upper()
+                    ][:12],
+                }
+                classif = normalizza_righe_classifica(celle_tab)
+                if not classif:
+                    classif = normalizza_righe_classifica([r.split(" | ") for r in righe])
+    
+                if not classif:
+                    for loc in [
+                        page.get_by_role("tab", name=re.compile("classifica", re.I)).first,
+                        page.get_by_role("link", name=re.compile("classifica", re.I)).first,
+                        page.get_by_text(re.compile("classifica", re.I)).first,
+                    ]:
+                        try:
+                            if loc.count() > 0:
+                                loc.click(timeout=2500)
+                                page.wait_for_timeout(2000)
+                                celle_tab_2 = raccogli_celle_tabelle(page)
+                                classif = normalizza_righe_classifica(celle_tab_2)
+                                if not classif:
+                                    righe_2 = raccogli_righe_pagina(page)
+                                    classif = normalizza_righe_classifica([r.split(" | ") for r in righe_2])
+                                if classif:
+                                    break
+                        except Exception:
+                            continue
+    
+                nuove_classifiche[girone["id"]] = classif
+    
+                if match_cards:
+                    for card in match_cards:
+                        target_card = (
+                            target_diag is not None
+                            and re.search(r"ASD SUNSHINE SASSARI", f"{card.get('casa', '')} {card.get('ospite', '')}", re.I)
+                            and re.search(r"ASD JUNIOR VOLLEY", f"{card.get('casa', '')} {card.get('ospite', '')}", re.I)
+                        )
+                        target_entry = None
+                        if target_card:
+                            target_entry = {
+                                "data_ora": card.get("data_ora", ""),
+                                "casa_raw": card.get("casa", ""),
+                                "ospite_raw": card.get("ospite", ""),
+                                "score_raw": card.get("score", ""),
+                                "parziali_raw": card.get("parziali", ""),
+                                "esito": "scheda raccolta",
+                            }
+                            target_diag["schede_target"].append(target_entry)
+                        testo_card = " | ".join([
+                            card.get("data_ora", ""),
+                            card.get("casa", ""),
+                            card.get("score", ""),
+                            ("Parziali: " + card.get("parziali", "")) if card.get("parziali") else "",
+                            card.get("ospite", ""),
+                        ])
+                        # Le schede .match-card forniscono già campi separati:
+                        # non passare dal parser del testo appiattito, che può scartare
+                        # o reinterpretare una gara valida.
+                        data_str = estrai_data_testuale(card.get("data_ora", "")) or "--/--/----"
+                        ora_str = estrai_ora_testuale(card.get("data_ora", ""))
+                        score_raw = pulisci_testo(card.get("score", ""))
+                        m_score_card = re.search(r"([0-3])\s*[-–]\s*([0-3])", score_raw)
+                        score_str = (
+                            f"{m_score_card.group(1)}-{m_score_card.group(2)}"
+                            if m_score_card else ""
+                        )
+                        parziali_str = pulisci_testo(card.get("parziali", ""))
+                        casa = pulisci_nome_squadra(card["casa"])
+                        ospite = pulisci_nome_squadra(card["ospite"])
+                        if not casa or not ospite or casa.upper() == ospite.upper():
+                            if target_entry is not None:
+                                target_entry["esito"] = "scartata: nomi squadre non validi dopo pulizia"
+                                target_entry["casa_pulita"] = casa
+                                target_entry["ospite_pulita"] = ospite
+                            continue
+                        if target_entry is not None:
+                            target_entry["casa_pulita"] = casa
+                            target_entry["ospite_pulita"] = ospite
+                        m_score_finale = re.fullmatch(r"([0-3])-([0-3])", score_str) if score_str else None
+                        if m_score_finale and max(int(m_score_finale.group(1)), int(m_score_finale.group(2))) >= 3:
+                            stato_gara = "finita"
+                            is_live = False
+                        elif score_str or parziali_str:
+                            stato_gara = "live"
+                            is_live = True
+                        else:
+                            stato_gara = "prossima"
+                            is_live = False
+                        timestamp = calcola_timestamp(data_str, ora_str)
+                        info = {
+                            "data": data_str,
+                            "ora": ora_str,
+                            "casa": casa,
+                            "ospite": ospite,
+                            "score": score_str,
+                            "parziali": parziali_str,
+                            "stato_gara": stato_gara,
+                            "is_live": is_live,
+                            "is_junior": "JUNIOR" in f"{casa} {ospite}".upper(),
+                            "is_passata_senza_referto": (
+                                stato_gara == "prossima"
+                                and data_str != "--/--/----"
+                                and timestamp != float("inf")
+                                and timestamp < (ora_italia().timestamp() - 86400)
+                            ),
+                            "timestamp": timestamp,
+                        }
+                        chiave = (
+                            girone["id"], info["casa"].upper(), info["ospite"].upper(),
+                            info["data"], info["score"],
+                        )
+                        if chiave in viste:
+                            if target_entry is not None:
+                                target_entry["esito"] = "non inserita: duplicato"
+                            continue
+                        viste.add(chiave)
+                        nuove_gare.append({
+                            "girone_id": girone["id"],
+                            "campionato": girone["nome"],
+                            "campionato_short": girone["short"],
+                            **info,
+                        })
+                        if target_entry is not None:
+                            target_entry["esito"] = "inserita in nuove_gare"
+                            target_entry["dati_normalizzati"] = {
+                                "data": info["data"],
+                                "ora": info["ora"],
+                                "score": info["score"],
+                                "parziali": info["parziali"],
+                            }
+                else:
+                    ultima_data_girone = ""
+                    ultima_ora_girone = ""
+                    for riga in righe:
+                        testo = " | ".join([pulisci_testo(line) for line in riga.split("\\n") if pulisci_testo(line)])
+                        if not testo:
+                            continue
+                        data_riga = estrai_data_testuale(testo)
+                        if data_riga:
+                            ultima_data_girone = data_riga
+                        ora_riga = estrai_ora_testuale(testo)
+                        if ora_riga:
+                            ultima_ora_girone = ora_riga
+    
+                        info = analizza_gara(
+                            testo,
+                            data_fallback=ultima_data_girone,
+                            ora_fallback=ultima_ora_girone,
+                        )
+                        if not info:
+                            continue
+                        chiave = (
+                            girone["id"], info["casa"].upper(), info["ospite"].upper(),
+                            info["data"], info["score"],
+                        )
+                        if chiave in viste:
+                            continue
+                        viste.add(chiave)
+                        nuove_gare.append({
+                            "girone_id": girone["id"],
+                            "campionato": girone["nome"],
+                            "campionato_short": girone["short"],
+                            **info,
+                        })
+                if girone["id"] == "64646":
+    
+                    diagnostica_girone_u17 = {
+                        "letto_il": ora_italia().strftime("%d/%m/%Y %H:%M:%S"),
+                        "girone_richiesto": girone["id"],
+                        "url_richiesto": girone["url"],
+                        "url_effettivo": page.url,
+                        "titolo_pagina": page.title(),
+                        "percorso_parser": "match-card" if match_cards else "fallback-righe",
+                        "numero_match_card": len(match_cards),
+                        "match_cards": [
+                            {
+                                "data_ora": c.get("data_ora", ""),
+                                "casa": c.get("casa", ""),
+                                "ospite": c.get("ospite", ""),
+                                "score": c.get("score", ""),
+                                "parziali": c.get("parziali", ""),
+                            } for c in match_cards[:80]
+                        ],
+                        "righe_fallback": [str(x)[:350] for x in righe[:35]] if not match_cards else [],
+                        "inizio_pagina": (page.locator("body").inner_text(timeout=5000) or "")[:1600],
+                        "gare_importate": [
+                            {
+                                "data": g.get("data", ""),
+                                "ora": g.get("ora", ""),
+                                "casa": g.get("casa", ""),
+                                "ospite": g.get("ospite", ""),
+                                "score": g.get("score", ""),
+                            } for g in nuove_gare if g.get("girone_id") == "64646"
+                        ],
+                    }
+    
+                # Durante il primo avvio non pubblicare cache parziali:
+                # gare e classifiche saranno rese visibili insieme al termine
+                # dell'intero ciclo di acquisizione.
+                if target_diag is not None:
+                    diagnostica_scraper_target = dict(target_diag)
+                tempo_girone = round(time.perf_counter() - inizio_girone, 2)
+            except Exception as e_girone:
+                tempo_girone = round(time.perf_counter() - inizio_girone, 2)
+                if girone["id"] == "64617":
+                    diagnostica_scraper_target = {
+                        "girone_id": girone["id"],
+                        "errore": str(e_girone),
+                    }
+                print(f"[ERRORE GIRONE {girone['id']}] {e_girone}", flush=True)
+    
+            tempo_girone = round(time.perf_counter() - inizio_girone, 2)
+    except Exception as e:
+        print(f"[ERRORE AVVIO GIRONE {girone['id']}] {e}", flush=True)
+    finally:
+        if browser is not None:
+            try:
+                browser.close()
+            except Exception:
+                pass
+    return {
+        "girone_id": girone["id"],
+        "gare": nuove_gare,
+        "classifica": nuove_classifiche.get(girone["id"], []),
+        "viste": viste,
+        "diagnostica": diagnostica_live.get("gironi", {}).get(girone["id"]),
+        "tempo": tempo_girone,
+    }
+
+
 def estrai_dati_fipav():
     global cache_dati, _ciclo_in_corso
     cache_dati["stato"] = "Sincronizzazione in corso..."
@@ -1419,248 +1700,18 @@ def estrai_dati_fipav():
 
                 tempi_acquisizione = {"gironi": {}, "live_sassari": None, "live_regionale": None}
                 inizio_ciclo = time.perf_counter()
-                for girone in GIRONI:
-                    inizio_girone = time.perf_counter()
-                    try:
-                        page.goto(girone["url"], wait_until="domcontentloaded", timeout=35000)
-                        try:
-                            page.wait_for_function(
-                                """() => {
-                                    const body = document.body?.innerText || "";
-                                    return /Gara\\s+\\d+/i.test(body)
-                                        || document.querySelectorAll(".match-card").length > 0
-                                        || document.querySelectorAll("table tbody tr").length > 1;
-                                }""",
-                                timeout=3500,
-                            )
-                        except Exception:
-                            pass
-                        righe = raccogli_righe_pagina(page)
-                        # Acquisire le gare prima di eventuali clic sulla scheda Classifica:
-                        # il cambio scheda sostituisce il calendario nel DOM.
-                        match_cards = raccogli_gare_match_cards(page)
-                        target_diag = {
-                            "girone_id": girone["id"],
-                            "schede_totali": len(match_cards),
-                            "schede_target": [],
-                        } if girone["id"] == "64617" else None
-
-                        celle_tab = raccogli_celle_tabelle(page)
-                        diagnostica_live.setdefault("gironi", {})[girone["id"]] = {
-                            "nome": girone["nome"],
-                            "struttura_gare": diagnostica_struttura_gare_pagina(page),
-                            **({"struttura_live_dom": diagnostica_live_dom_girone(page)} if girone["id"] == "64141" else {}),
-                            "righe_testuali_rilevanti": [
-                                r for r in righe
-                                if "JUNIOR" in r.upper() or "SUNSHINE" in r.upper()
-                            ][:12],
-                        }
-                        classif = normalizza_righe_classifica(celle_tab)
-                        if not classif:
-                            classif = normalizza_righe_classifica([r.split(" | ") for r in righe])
-
-                        if not classif:
-                            for loc in [
-                                page.get_by_role("tab", name=re.compile("classifica", re.I)).first,
-                                page.get_by_role("link", name=re.compile("classifica", re.I)).first,
-                                page.get_by_text(re.compile("classifica", re.I)).first,
-                            ]:
-                                try:
-                                    if loc.count() > 0:
-                                        loc.click(timeout=2500)
-                                        page.wait_for_timeout(2000)
-                                        celle_tab_2 = raccogli_celle_tabelle(page)
-                                        classif = normalizza_righe_classifica(celle_tab_2)
-                                        if not classif:
-                                            righe_2 = raccogli_righe_pagina(page)
-                                            classif = normalizza_righe_classifica([r.split(" | ") for r in righe_2])
-                                        if classif:
-                                            break
-                                except Exception:
-                                    continue
-
-                        nuove_classifiche[girone["id"]] = classif
-
-                        if match_cards:
-                            for card in match_cards:
-                                target_card = (
-                                    target_diag is not None
-                                    and re.search(r"ASD SUNSHINE SASSARI", f"{card.get('casa', '')} {card.get('ospite', '')}", re.I)
-                                    and re.search(r"ASD JUNIOR VOLLEY", f"{card.get('casa', '')} {card.get('ospite', '')}", re.I)
-                                )
-                                target_entry = None
-                                if target_card:
-                                    target_entry = {
-                                        "data_ora": card.get("data_ora", ""),
-                                        "casa_raw": card.get("casa", ""),
-                                        "ospite_raw": card.get("ospite", ""),
-                                        "score_raw": card.get("score", ""),
-                                        "parziali_raw": card.get("parziali", ""),
-                                        "esito": "scheda raccolta",
-                                    }
-                                    target_diag["schede_target"].append(target_entry)
-                                testo_card = " | ".join([
-                                    card.get("data_ora", ""),
-                                    card.get("casa", ""),
-                                    card.get("score", ""),
-                                    ("Parziali: " + card.get("parziali", "")) if card.get("parziali") else "",
-                                    card.get("ospite", ""),
-                                ])
-                                # Le schede .match-card forniscono già campi separati:
-                                # non passare dal parser del testo appiattito, che può scartare
-                                # o reinterpretare una gara valida.
-                                data_str = estrai_data_testuale(card.get("data_ora", "")) or "--/--/----"
-                                ora_str = estrai_ora_testuale(card.get("data_ora", ""))
-                                score_raw = pulisci_testo(card.get("score", ""))
-                                m_score_card = re.search(r"([0-3])\s*[-–]\s*([0-3])", score_raw)
-                                score_str = (
-                                    f"{m_score_card.group(1)}-{m_score_card.group(2)}"
-                                    if m_score_card else ""
-                                )
-                                parziali_str = pulisci_testo(card.get("parziali", ""))
-                                casa = pulisci_nome_squadra(card["casa"])
-                                ospite = pulisci_nome_squadra(card["ospite"])
-                                if not casa or not ospite or casa.upper() == ospite.upper():
-                                    if target_entry is not None:
-                                        target_entry["esito"] = "scartata: nomi squadre non validi dopo pulizia"
-                                        target_entry["casa_pulita"] = casa
-                                        target_entry["ospite_pulita"] = ospite
-                                    continue
-                                if target_entry is not None:
-                                    target_entry["casa_pulita"] = casa
-                                    target_entry["ospite_pulita"] = ospite
-                                m_score_finale = re.fullmatch(r"([0-3])-([0-3])", score_str) if score_str else None
-                                if m_score_finale and max(int(m_score_finale.group(1)), int(m_score_finale.group(2))) >= 3:
-                                    stato_gara = "finita"
-                                    is_live = False
-                                elif score_str or parziali_str:
-                                    stato_gara = "live"
-                                    is_live = True
-                                else:
-                                    stato_gara = "prossima"
-                                    is_live = False
-                                timestamp = calcola_timestamp(data_str, ora_str)
-                                info = {
-                                    "data": data_str,
-                                    "ora": ora_str,
-                                    "casa": casa,
-                                    "ospite": ospite,
-                                    "score": score_str,
-                                    "parziali": parziali_str,
-                                    "stato_gara": stato_gara,
-                                    "is_live": is_live,
-                                    "is_junior": "JUNIOR" in f"{casa} {ospite}".upper(),
-                                    "is_passata_senza_referto": (
-                                        stato_gara == "prossima"
-                                        and data_str != "--/--/----"
-                                        and timestamp != float("inf")
-                                        and timestamp < (ora_italia().timestamp() - 86400)
-                                    ),
-                                    "timestamp": timestamp,
-                                }
-                                chiave = (
-                                    girone["id"], info["casa"].upper(), info["ospite"].upper(),
-                                    info["data"], info["score"],
-                                )
-                                if chiave in viste:
-                                    if target_entry is not None:
-                                        target_entry["esito"] = "non inserita: duplicato"
-                                    continue
-                                viste.add(chiave)
-                                nuove_gare.append({
-                                    "girone_id": girone["id"],
-                                    "campionato": girone["nome"],
-                                    "campionato_short": girone["short"],
-                                    **info,
-                                })
-                                if target_entry is not None:
-                                    target_entry["esito"] = "inserita in nuove_gare"
-                                    target_entry["dati_normalizzati"] = {
-                                        "data": info["data"],
-                                        "ora": info["ora"],
-                                        "score": info["score"],
-                                        "parziali": info["parziali"],
-                                    }
-                        else:
-                            ultima_data_girone = ""
-                            ultima_ora_girone = ""
-                            for riga in righe:
-                                testo = " | ".join([pulisci_testo(line) for line in riga.split("\\n") if pulisci_testo(line)])
-                                if not testo:
-                                    continue
-                                data_riga = estrai_data_testuale(testo)
-                                if data_riga:
-                                    ultima_data_girone = data_riga
-                                ora_riga = estrai_ora_testuale(testo)
-                                if ora_riga:
-                                    ultima_ora_girone = ora_riga
-
-                                info = analizza_gara(
-                                    testo,
-                                    data_fallback=ultima_data_girone,
-                                    ora_fallback=ultima_ora_girone,
-                                )
-                                if not info:
-                                    continue
-                                chiave = (
-                                    girone["id"], info["casa"].upper(), info["ospite"].upper(),
-                                    info["data"], info["score"],
-                                )
-                                if chiave in viste:
-                                    continue
-                                viste.add(chiave)
-                                nuove_gare.append({
-                                    "girone_id": girone["id"],
-                                    "campionato": girone["nome"],
-                                    "campionato_short": girone["short"],
-                                    **info,
-                                })
-                        if girone["id"] == "64646":
-                            global diagnostica_girone_u17
-                            diagnostica_girone_u17 = {
-                                "letto_il": ora_italia().strftime("%d/%m/%Y %H:%M:%S"),
-                                "girone_richiesto": girone["id"],
-                                "url_richiesto": girone["url"],
-                                "url_effettivo": page.url,
-                                "titolo_pagina": page.title(),
-                                "percorso_parser": "match-card" if match_cards else "fallback-righe",
-                                "numero_match_card": len(match_cards),
-                                "match_cards": [
-                                    {
-                                        "data_ora": c.get("data_ora", ""),
-                                        "casa": c.get("casa", ""),
-                                        "ospite": c.get("ospite", ""),
-                                        "score": c.get("score", ""),
-                                        "parziali": c.get("parziali", ""),
-                                    } for c in match_cards[:80]
-                                ],
-                                "righe_fallback": [str(x)[:350] for x in righe[:35]] if not match_cards else [],
-                                "inizio_pagina": (page.locator("body").inner_text(timeout=5000) or "")[:1600],
-                                "gare_importate": [
-                                    {
-                                        "data": g.get("data", ""),
-                                        "ora": g.get("ora", ""),
-                                        "casa": g.get("casa", ""),
-                                        "ospite": g.get("ospite", ""),
-                                        "score": g.get("score", ""),
-                                    } for g in nuove_gare if g.get("girone_id") == "64646"
-                                ],
-                            }
-
-                        # Durante il primo avvio non pubblicare cache parziali:
-                        # gare e classifiche saranno rese visibili insieme al termine
-                        # dell'intero ciclo di acquisizione.
-                        if target_diag is not None:
-                            diagnostica_scraper_target = dict(target_diag)
-                        tempi_acquisizione["gironi"][girone["id"]] = round(time.perf_counter() - inizio_girone, 2)
-                    except Exception as e_girone:
-                        tempi_acquisizione["gironi"][girone["id"]] = round(time.perf_counter() - inizio_girone, 2)
-                        if girone["id"] == "64617":
-                            diagnostica_scraper_target = {
-                                "girone_id": girone["id"],
-                                "errore": str(e_girone),
-                            }
-                        print(f"[ERRORE GIRONE {girone['id']}] {e_girone}", flush=True)
+                # Acquisizione isolata e parallela: due browser alla volta per
+                # contenere il carico su Render. La cache resta pubblicata
+                # soltanto dopo il completamento dell'intero ciclo.
+                with ThreadPoolExecutor(max_workers=2) as executor:
+                    risultati_gironi = list(executor.map(acquisisci_girone_indipendente, GIRONI))
+                for risultato in risultati_gironi:
+                    nuove_gare.extend(risultato["gare"])
+                    nuove_classifiche[risultato["girone_id"]] = risultato["classifica"]
+                    viste.update(risultato["viste"])
+                    tempi_acquisizione["gironi"][risultato["girone_id"]] = risultato["tempo"]
+                    if risultato["diagnostica"] is not None:
+                        diagnostica_live.setdefault("gironi", {})[risultato["girone_id"]] = risultato["diagnostica"]
 
 
                 # Fonte dedicata alle partite del giorno e ai punteggi Live del C.T. Sassari.
