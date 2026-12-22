@@ -1645,11 +1645,9 @@ def estrai_dati_fipav():
                                 ],
                             }
 
-                        # Al primo avvio pubblica progressivamente le gare già lette:                        # la Serie D è il primo girone e contiene anche i punteggi LIVE.
-                        # Evita che l’app resti vuota mentre lo scraper completa gli altri gironi.
-                        if cache_dati.get("ultimo_aggiornamento") is None:
-                            cache_dati["gare"] = list(nuove_gare)
-                            cache_dati.setdefault("classifiche", {}).update({girone["id"]: classif})
+                        # Durante il primo avvio non pubblicare cache parziali:
+                        # gare e classifiche saranno rese visibili insieme al termine
+                        # dell'intero ciclo di acquisizione.
                         if target_diag is not None:
                             diagnostica_scraper_target = dict(target_diag)
                         tempi_acquisizione["gironi"][girone["id"]] = round(time.perf_counter() - inizio_girone, 2)
