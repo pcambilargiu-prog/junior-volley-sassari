@@ -1939,7 +1939,8 @@ def crea_pdf_calendario_junior():
                 x = margine_x + colonna * col_w
                 d = inizio + timedelta(days=settimana * 7 + colonna)
                 domenica_di_turno = (
-                    d >= prima_domenica_turno
+                    d.month == mese
+                    and d >= prima_domenica_turno
                     and d <= ultima_data_calendario
                     and (d - prima_domenica_turno).days % 14 == 0
                 )
