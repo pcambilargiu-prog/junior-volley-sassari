@@ -1802,6 +1802,10 @@ def estrai_dati_fipav():
         if not richiesta_manual:
             attesa = max(0, 60 - (time.perf_counter() - inizio_intervallo))
             _richiesta_aggiornamento.wait(timeout=attesa)
+            # La richiesta che ha sbloccato l'attesa sarà soddisfatta
+            # dal ciclo che sta per iniziare.
+            with _lock:
+                _richiesta_aggiornamento.clear()
 
 
 _lock = threading.Lock()
