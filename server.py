@@ -1272,6 +1272,14 @@ def analizza_pagina_live_sassari(testo: str, solo_serie_d: bool = False) -> list
         if not girone_id:
             continue
 
+        # Il Live territoriale contiene più gironi della stessa categoria.
+        # Per l'Under 17 Junior è valido soltanto U17F - Girone A (64646):
+        # non assegnare a questo ID le gare di altri gironi U17.
+        if girone_id == "64646":
+            match_girone = re.search(r"\\bGirone\\s+([A-Z0-9]+)", intestazione, re.IGNORECASE)
+            if not match_girone or match_girone.group(1).upper() != "A":
+                continue
+
         indice_score = next(
             (i for i, riga in enumerate(blocco)
              if re.fullmatch(r"[0-3]\s*[–-]\s*[0-3]", riga)),
