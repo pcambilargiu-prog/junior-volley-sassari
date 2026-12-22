@@ -945,7 +945,6 @@ def costruisci_html(
         "            <h1>Risultati &amp; Calendario</h1>",
         "          </div>",
         "        </div>",
-        f"        <a class='btn' href='/aggiorna?return={quote_plus(curr_href)}'>Aggiorna</a>",
         "      </div>",
         f"      <div class='muted'>Stato: {stato} · Aggiornamento: {agg}</div>",
         "    </section>",
