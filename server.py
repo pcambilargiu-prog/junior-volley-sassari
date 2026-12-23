@@ -998,6 +998,30 @@ def costruisci_html(
             )
     elif not gare_all:
         righe.append("    <div class='empty-box'>Sincronizzazione in corso dai 7 gironi FIPAV, attendi qualche secondo...</div>")
+        righe.append("""    <script>
+      // Durante il primo avvio, controlla automaticamente quando il server
+      // ha completato la sincronizzazione: non serve aggiornare manualmente.
+      (function attesaDati() {
+        let tentativi = 0;
+        const timer = setInterval(async () => {
+          tentativi += 1;
+          try {
+            const risposta = await fetch('/api/risultati?_=' + Date.now(), { cache: 'no-store' });
+            if (risposta.ok) {
+              const dati = await risposta.json();
+              const haDati = Array.isArray(dati.gare) && dati.gare.length > 0 ||
+                dati.classifiche && Object.values(dati.classifiche).some(v => Array.isArray(v) && v.length > 0);
+              if (haDati) {
+                clearInterval(timer);
+                window.location.reload();
+                return;
+              }
+            }
+          } catch (e) {}
+          if (tentativi >= 90) clearInterval(timer);
+        }, 2000);
+      })();
+    </script>""")
     elif not filtrate:
         if squadra_val:
             msg_vuoto = f"Nessuna partita già effettuata trovata per {esc_html(squadra_val)} in questa categoria."
