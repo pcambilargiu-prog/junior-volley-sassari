@@ -999,27 +999,30 @@ def costruisci_html(
     elif not gare_all:
         righe.append("    <div class='empty-box'>Sincronizzazione in corso dai 7 gironi FIPAV, attendi qualche secondo...</div>")
         righe.append("""    <script>
-      // Durante il primo avvio, controlla automaticamente quando il server
-      // ha completato la sincronizzazione: non serve aggiornare manualmente.
+      // Controlla la stessa pagina servita dal server, senza affidarsi
+      // alla cache JSON: quando scompare l'avviso iniziale, ricarica i dati.
       (function attesaDati() {
         let tentativi = 0;
-        const timer = setInterval(async () => {
+        async function controlla() {
           tentativi += 1;
           try {
-            const risposta = await fetch('/api/risultati?_=' + Date.now(), { cache: 'no-store' });
+            const url = new URL(window.location.href);
+            url.searchParams.set('_controllo_sync', Date.now().toString());
+            const risposta = await fetch(url.toString(), {
+              cache: 'no-store',
+              headers: { 'Cache-Control': 'no-cache' }
+            });
             if (risposta.ok) {
-              const dati = await risposta.json();
-              const haDati = Array.isArray(dati.gare) && dati.gare.length > 0 ||
-                dati.classifiche && Object.values(dati.classifiche).some(v => Array.isArray(v) && v.length > 0);
-              if (haDati) {
-                clearInterval(timer);
-                window.location.reload();
+              const html = await risposta.text();
+              if (!html.includes('Sincronizzazione in corso dai 7 gironi FIPAV')) {
+                window.location.replace(window.location.pathname + window.location.search + window.location.hash);
                 return;
               }
             }
           } catch (e) {}
-          if (tentativi >= 90) clearInterval(timer);
-        }, 2000);
+          if (tentativi < 90) setTimeout(controlla, 2000);
+        }
+        setTimeout(controlla, 2000);
       })();
     </script>""")
     elif not filtrate:
