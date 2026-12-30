@@ -1045,7 +1045,7 @@ def costruisci_html(
         "          navigator.serviceWorker.register('/sw.js?v=4', { updateViaCache: 'none' }).catch(() => {});",
         "        });",
         "      }",
-        if (document.querySelector('.box')?.dataset.syncInCorso === '1') {",
+        "      if (document.querySelector('.box')?.dataset.syncInCorso === '1') {",
         "        let ultimoGironeMostrato = Number(document.querySelector('.box')?.dataset.gironiCaricati || 0);",
         "        async function controllaCaricamentoProgressivo() {",
         "          try {",
