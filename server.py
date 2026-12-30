@@ -793,6 +793,23 @@ def costruisci_html(
 ) -> str:
     gare_all = cache_dati.get("gare") or []
     classifiche = cache_dati.get("classifiche") or {}
+    # Durante la sincronizzazione mostra soltanto i gironi già acquisiti
+    # nel ciclo corrente: la cache precedente degli altri gironi resta
+    # conservata sul server, ma non anticipa la loro comparsa in pagina.
+    if cache_dati.get("sincronizzazione_in_corso"):
+        numero_gironi_visibili = max(0, min(
+            int(cache_dati.get("gironi_caricati") or 0), len(GIRONI)
+        ))
+        gironi_visibili = {g["id"] for g in GIRONI[:numero_gironi_visibili]}
+        gare_all = [
+            gara for gara in gare_all
+            if str(gara.get("girone_id") or "") in gironi_visibili
+        ]
+        classifiche = {
+            gid: classifica
+            for gid, classifica in classifiche.items()
+            if str(gid) in gironi_visibili
+        }
     stato = esc_html(cache_dati.get("stato") or "OK")
     agg = esc_html(cache_dati.get("ultimo_aggiornamento") or "in attesa")
 
