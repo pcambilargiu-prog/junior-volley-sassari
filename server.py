@@ -213,7 +213,7 @@ ICONA_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
   <text x="128" y="213" text-anchor="middle" font-family="Arial,sans-serif" font-size="22" font-weight="900" letter-spacing="2" fill="#fef3c7">JUNIOR SASSARI</text>
 </svg>"""
 
-SW_JS = """const CACHE_NAME = 'junior-risultati-home-v3';
+SW_JS = """const CACHE_NAME = 'junior-risultati-home-v4';
 
 self.addEventListener('install', event => {
   self.skipWaiting();
@@ -245,7 +245,7 @@ self.addEventListener('fetch', event => {
         if (risposta.ok) {
           const html = await risposta.clone().text();
           const paginaCompleta =
-            !html.includes('Sincronizzazione in corso dai 7 gironi FIPAV') &&
+            !html.includes("data-sync-in-corso='1'") &&
             !html.includes('Stato: Errore:');
           if (paginaCompleta) {
             const cache = await caches.open(CACHE_NAME);
@@ -1032,7 +1032,7 @@ def costruisci_html(
         "    <script>",
         "      if ('serviceWorker' in navigator) {",
         "        window.addEventListener('load', () => {",
-        "          navigator.serviceWorker.register('/sw.js?v=3', { updateViaCache: 'none' }).catch(() => {});",
+        "          navigator.serviceWorker.register('/sw.js?v=4', { updateViaCache: 'none' }).catch(() => {});",
         "        });",
         "      }",
         "      if (document.querySelector('.box')?.dataset.syncInCorso === '1') {",
