@@ -1567,9 +1567,11 @@ def estrai_dati_fipav():
                                 except Exception:
                                     continue
 
-                        # Aggiorna la classifica solo se la lettura ha prodotto righe valide.
-                        # Se FIPAV restituisce temporaneamente una pagina vuota, conserva quella precedente.
-                        if classif:
+                        # Accetta la nuova classifica solo se è completa almeno quanto
+                        # quella già conservata. Le risposte FIPAV parziali non devono
+                        # sostituire una classifica valida con poche righe.
+                        classifica_precedente = nuove_classifiche.get(girone["id"], [])
+                        if classif and len(classif) >= len(classifica_precedente):
                             nuove_classifiche[girone["id"]] = classif
 
                         if match_cards:
