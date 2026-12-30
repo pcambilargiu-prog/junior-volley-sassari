@@ -1494,7 +1494,12 @@ def estrai_dati_fipav():
             _ciclo_in_corso = True
         inizio_intervallo = time.perf_counter()
         nuove_gare = []
-        # Mantieni le classifiche già valide: una risposta FIPAV vuota/temporanea\n        # non deve cancellare i dati pubblicati nel ciclo precedente.\n        nuove_classifiche = {\n            g["id"]: list((cache_dati.get("classifiche") or {}).get(g["id"], []))\n            for g in GIRONI\n        }
+        # Mantieni le classifiche già valide: una risposta FIPAV vuota/temporanea
+        # non deve cancellare i dati pubblicati nel ciclo precedente.
+        nuove_classifiche = {
+            g["id"]: list((cache_dati.get("classifiche") or {}).get(g["id"], []))
+            for g in GIRONI
+        }
         viste = set()
         browser = None
         try:
@@ -1572,7 +1577,10 @@ def estrai_dati_fipav():
                                 except Exception:
                                     continue
 
-                        # Aggiorna la classifica solo se la lettura ha prodotto righe valide.\n                        # Se FIPAV restituisce temporaneamente una pagina vuota, conserva quella precedente.\n                        if classif:\n                            nuove_classifiche[girone["id"]] = classif
+                        # Aggiorna la classifica solo se la lettura ha prodotto righe valide.
+                        # Se FIPAV restituisce temporaneamente una pagina vuota, conserva quella precedente.
+                        if classif:
+                            nuove_classifiche[girone["id"]] = classif
 
                         if match_cards:
                             for card in match_cards:
