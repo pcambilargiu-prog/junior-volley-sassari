@@ -971,6 +971,13 @@ def costruisci_html(
         "    </nav>",
     ])
 
+    if cache_dati.get("sincronizzazione_in_corso"):
+        righe.append(
+            "    <div class='muted' style='text-align:center;margin:10px 0 4px;'>"
+            f"Caricamento progressivo dai gironi FIPAV: {int(cache_dati.get('gironi_caricati') or 0)}/"
+            f"{int(cache_dati.get('gironi_totali') or len(GIRONI))} gironi acquisiti.</div>"
+        )
+
     if squadra_val:
         cat_label = GIRONI_MAP[filtro_val]["short"] if filtro_val in GIRONI_MAP else "Tutti i gironi"
         righe.extend([
@@ -1020,14 +1027,6 @@ def costruisci_html(
             righe.extend(render_sezione_html("Partite già giocate (dalle più recenti)", finita_gare))
             if not squadra_val:
                 righe.extend(render_sezione_html("Partite da giocare (ordine crescente di data)", prossime_gare))
-
-    if cache_dati.get("sincronizzazione_in_corso"):
-        righe.append(
-            "    <div class='muted' style='text-align:center;margin:14px 0 4px;'>"
-            f"Caricamento progressivo dai gironi FIPAV: {int(cache_dati.get('gironi_caricati') or 0)}/"
-            f"{int(cache_dati.get('gironi_totali') or len(GIRONI))} gironi acquisiti. "
-            "Le partite compaiono man mano che vengono caricate.</div>"
-        )
 
     righe.extend([
         "    <script>",
@@ -1462,9 +1461,10 @@ def analizza_pagina_live_sassari(testo: str, solo_serie_d: bool = False) -> list
 
 def estrai_dati_fipav():
     global cache_dati, _ciclo_in_corso, _cicli_completati
-    cache_dati["stato"] = "Sincronizzazione in corso..."
-    cache_dati["sincronizzazione_in_corso"] = True
     while True:
+        cache_dati["stato"] = "Sincronizzazione in corso..."
+        cache_dati["sincronizzazione_in_corso"] = True
+        cache_dati["gironi_caricati"] = 0
         with _lock:
             _ciclo_in_corso = True
         inizio_intervallo = time.perf_counter()
@@ -1730,19 +1730,20 @@ def estrai_dati_fipav():
                             }
                         print(f"[ERRORE GIRONE {girone['id']}] {e_girone}", flush=True)
 
-                    # Pubblica subito i dati del girone appena elaborato.
-                    # La pagina mostra le partite già disponibili mentre
-                    # lo scraper prosegue con i gironi successivi.
+                    # Al primo avvio pubblica i dati appena viene elaborato
+                    # ciascun girone. Nei cicli successivi conserva la cache
+                    # completa precedente fino al termine dell'aggiornamento.
                     gironi_completati += 1
-                    cache_dati = {
-                        **cache_dati,
-                        "gare": sorted(nuove_gare, key=lambda g: g["timestamp"]),
-                        "classifiche": dict(nuove_classifiche),
-                        "stato": "Sincronizzazione in corso...",
-                        "sincronizzazione_in_corso": True,
-                        "gironi_caricati": gironi_completati,
-                        "gironi_totali": len(GIRONI),
-                    }
+                    if not cache_dati.get("ultimo_aggiornamento"):
+                        cache_dati = {
+                            **cache_dati,
+                            "gare": sorted(nuove_gare, key=lambda g: g["timestamp"]),
+                            "classifiche": dict(nuove_classifiche),
+                            "stato": "Sincronizzazione in corso...",
+                            "sincronizzazione_in_corso": True,
+                            "gironi_caricati": gironi_completati,
+                            "gironi_totali": len(GIRONI),
+                        }
 
                 # Fonte dedicata alle partite del giorno e ai punteggi Live del C.T. Sassari.
                 inizio_live_sassari = time.perf_counter()
