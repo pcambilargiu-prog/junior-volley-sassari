@@ -1706,9 +1706,6 @@ def estrai_dati_fipav():
                                 ],
                             }
 
-                        # Durante il primo avvio non pubblicare cache parziali:
-                        # gare e classifiche saranno rese visibili insieme al termine
-                        # dell'intero ciclo di acquisizione.
                         if target_diag is not None:
                             diagnostica_scraper_target = dict(target_diag)
                         tempi_acquisizione["gironi"][girone["id"]] = round(time.perf_counter() - inizio_girone, 2)
@@ -1740,6 +1737,13 @@ def estrai_dati_fipav():
                             gare_altri_gironi + gare_girone_aggiornate,
                             key=lambda gara: gara["timestamp"]
                         ),
+                        # Pubblica anche le classifiche valide già acquisite:
+                        # la schermata Classifiche non deve attendere la fine
+                        # dell'intero ciclo (sette gironi + due fonti Live).
+                        "classifiche": {
+                            g["id"]: list(nuove_classifiche.get(g["id"], []))
+                            for g in GIRONI
+                        },
                         "stato": "Sincronizzazione in corso...",
                         "sincronizzazione_in_corso": True,
                         "gironi_caricati": gironi_completati,
