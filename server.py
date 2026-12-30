@@ -248,7 +248,7 @@ self.addEventListener('fetch', event => {
           // Conserva sempre l'ultima home completa sotto un URL stabile,
           // anche quando il browser aggiunge parametri anti-cache.
           const htmlRapida = html
-            .replace(/data-gironi-caricati='\\d+'/,
+            .replace(/data-gironi-caricati='\d+'/,
                      "data-gironi-caricati='0'")
             .replace("data-sync-in-corso='0'", "data-sync-in-corso='1'");
           const intestazioni = new Headers(risposta.headers);
