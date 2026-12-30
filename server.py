@@ -237,28 +237,61 @@ self.addEventListener('fetch', event => {
     url.pathname === '/';
 
   if (isHomeNavigation) {
-    // Online: mostra sempre la risposta appena ricevuta dal server.
-    // La copia locale viene usata soltanto se la connessione non è disponibile.
+    const networkPromise = fetch(event.request).then(async risposta => {
+      if (risposta.ok) {
+        const html = await risposta.clone().text();
+        const paginaCompleta =
+          !html.includes("data-sync-in-corso='1'") &&
+          !html.includes('Stato: Errore:');
+        if (paginaCompleta) {
+          const cache = await caches.open(CACHE_NAME);
+          // Conserva sempre l'ultima home completa sotto un URL stabile,
+          // anche quando il browser aggiunge parametri anti-cache.
+          const htmlRapida = html
+            .replace(/data-gironi-caricati='\\d+'/,
+                     "data-gironi-caricati='0'")
+            .replace("data-sync-in-corso='0'", "data-sync-in-corso='1'");
+          const intestazioni = new Headers(risposta.headers);
+          await cache.put(
+            new Request(url.origin + '/'),
+            new Response(htmlRapida, {
+              status: risposta.status,
+              statusText: risposta.statusText,
+              headers: intestazioni
+            })
+          );
+        }
+      }
+      return risposta;
+    }).catch(() => null);
+
+    // La richiesta di rete aggiorna la cache anche mentre viene mostrata
+    // subito la pagina completa dell'ultimo accesso.
+    event.waitUntil(networkPromise.then(() => undefined));
+
     event.respondWith((async () => {
-      try {
-        const risposta = await fetch(event.request);
-        if (risposta.ok) {
-          const html = await risposta.clone().text();
-          const paginaCompleta =
-            !html.includes("data-sync-in-corso='1'") &&
-            !html.includes('Stato: Errore:');
-          if (paginaCompleta) {
-            const cache = await caches.open(CACHE_NAME);
-            await cache.put(event.request, risposta.clone());
+      const cache = await caches.open(CACHE_NAME);
+      const chiave = new Request(url.origin + '/');
+      let salvata = await cache.match(chiave);
+
+      // Recupera anche le vecchie copie salvate con parametri _auto/_progress.
+      if (!salvata) {
+        const chiavi = (await cache.keys()).reverse();
+        for (const richiesta of chiavi) {
+          const salvataPrecedente = await cache.match(richiesta);
+          const urlPrecedente = new URL(richiesta.url);
+          if (salvataPrecedente && urlPrecedente.origin === url.origin && urlPrecedente.pathname === '/') {
+            salvata = salvataPrecedente;
+            await cache.put(chiave, salvata.clone());
+            break;
           }
         }
-        return risposta;
-      } catch (errore) {
-        const cache = await caches.open(CACHE_NAME);
-        const salvata = await cache.match(event.request);
-        if (salvata) return salvata;
-        throw errore;
       }
+
+      if (salvata) return salvata;
+      const risposta = await networkPromise;
+      if (risposta) return risposta;
+      throw new Error('Home non disponibile');
     })());
     return;
   }
