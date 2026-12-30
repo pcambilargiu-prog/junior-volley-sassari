@@ -1472,10 +1472,13 @@ def analizza_pagina_live_sassari(testo: str, solo_serie_d: bool = False) -> list
 
 def estrai_dati_fipav():
     global cache_dati, _ciclo_in_corso, _cicli_completati
-    # Inizializzazione difensiva a livello di funzione: il contenitore resta
-    # sempre definito per tutta la vita del thread di sincronizzazione.
-    nuove_classifiche = {}
     while True:
+        # Usa un nuovo dizionario a ogni ciclo: quello pubblicato in cache_dati
+        # non deve essere svuotato mentre si prepara il refresh successivo.
+        nuove_classifiche = {
+            g["id"]: list((cache_dati.get("classifiche") or {}).get(g["id"], []))
+            for g in GIRONI
+        }
         cache_dati["stato"] = "Sincronizzazione in corso..."
         cache_dati["sincronizzazione_in_corso"] = True
         cache_dati["gironi_caricati"] = 0
@@ -1483,13 +1486,7 @@ def estrai_dati_fipav():
             _ciclo_in_corso = True
         inizio_intervallo = time.perf_counter()
         nuove_gare = []
-        # Mantieni le classifiche già valide: una risposta FIPAV vuota/temporanea
-        # non deve cancellare i dati pubblicati nel ciclo precedente.
-        nuove_classifiche.clear()
-        nuove_classifiche.update({
-            g["id"]: list((cache_dati.get("classifiche") or {}).get(g["id"], []))
-            for g in GIRONI
-        })
+        # Le classifiche precedenti sono già state copiate nel nuovo dizionario.
         viste = set()
         browser = None
         try:
