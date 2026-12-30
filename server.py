@@ -1486,6 +1486,9 @@ def analizza_pagina_live_sassari(testo: str, solo_serie_d: bool = False) -> list
 
 def estrai_dati_fipav():
     global cache_dati, _ciclo_in_corso, _cicli_completati
+    # Inizializzazione difensiva a livello di funzione: il contenitore resta
+    # sempre definito per tutta la vita del thread di sincronizzazione.
+    nuove_classifiche = {}
     while True:
         cache_dati["stato"] = "Sincronizzazione in corso..."
         cache_dati["sincronizzazione_in_corso"] = True
@@ -1496,10 +1499,11 @@ def estrai_dati_fipav():
         nuove_gare = []
         # Mantieni le classifiche già valide: una risposta FIPAV vuota/temporanea
         # non deve cancellare i dati pubblicati nel ciclo precedente.
-        nuove_classifiche = {
+        nuove_classifiche.clear()
+        nuove_classifiche.update({
             g["id"]: list((cache_dati.get("classifiche") or {}).get(g["id"], []))
             for g in GIRONI
-        }
+        })
         viste = set()
         browser = None
         try:
