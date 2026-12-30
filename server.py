@@ -971,13 +971,6 @@ def costruisci_html(
         "    </nav>",
     ])
 
-    if cache_dati.get("sincronizzazione_in_corso"):
-        righe.append(
-            "    <div class='muted' style='text-align:center;margin:10px 0 4px;'>"
-            f"Caricamento progressivo dai gironi FIPAV: {int(cache_dati.get('gironi_caricati') or 0)}/"
-            f"{int(cache_dati.get('gironi_totali') or len(GIRONI))} gironi acquisiti.</div>"
-        )
-
     if squadra_val:
         cat_label = GIRONI_MAP[filtro_val]["short"] if filtro_val in GIRONI_MAP else "Tutti i gironi"
         righe.extend([
