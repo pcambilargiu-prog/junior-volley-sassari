@@ -1755,9 +1755,31 @@ def estrai_dati_fipav():
                             }
                         print(f"[ERRORE GIRONE {girone['id']}] {e_girone}", flush=True)
 
-                    # Non pubblicare snapshot parziali durante il refresh.
-                    # La cache pubblica resta invariata fino al completamento
-                    # dell'intero ciclo FIPAV, quando viene sostituita in blocco.
+                    # Pubblica progressivamente soltanto le partite del girone appena letto.
+                    # Le classifiche pubbliche restano intatte fino al termine del ciclo:
+                    # una risposta FIPAV incompleta non può farle sparire durante il refresh.
+                    gironi_completati += 1
+                    girone_id_completato = girone["id"]
+                    gare_altri_gironi = [
+                        gara for gara in (cache_dati.get("gare") or [])
+                        if str(gara.get("girone_id") or "") != girone_id_completato
+                    ]
+                    gare_girone_aggiornate = [
+                        gara for gara in nuove_gare
+                        if str(gara.get("girone_id") or "") == girone_id_completato
+                    ]
+                    cache_dati = {
+                        **cache_dati,
+                        "gare": sorted(
+                            gare_altri_gironi + gare_girone_aggiornate,
+                            key=lambda gara: gara["timestamp"]
+                        ),
+                        "stato": "Sincronizzazione in corso...",
+                        "sincronizzazione_in_corso": True,
+                        "gironi_caricati": gironi_completati,
+                        "gironi_totali": len(GIRONI),
+                    }
+
 
                 # Fonte dedicata alle partite del giorno e ai punteggi Live del C.T. Sassari.
                 inizio_live_sassari = time.perf_counter()
