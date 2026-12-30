@@ -918,7 +918,7 @@ def costruisci_html(
         "          </div>",
         "        </div>",
         "      </div>",
-        f"      <div class='muted'>Stato: {stato} · Aggiornamento: {agg}</div>",
+        f"      <div class='muted'>Ultimo aggiornamento: {agg}</div>",
         "    </section>",
         "    <nav class='menu-bar'>",
         f"      <a class='menu-item {'active' if sez_val == 'tutte' else ''}' href='{mk_url(s_v='tutte')}'>Tutte</a>",
