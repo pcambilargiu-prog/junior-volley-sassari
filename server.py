@@ -1723,20 +1723,35 @@ def estrai_dati_fipav():
                             }
                         print(f"[ERRORE GIRONE {girone['id']}] {e_girone}", flush=True)
 
-                    # Al primo avvio pubblica i dati appena viene elaborato
-                    # ciascun girone. Nei cicli successivi conserva la cache
-                    # completa precedente fino al termine dell'aggiornamento.
+                    # Pubblica ogni girone appena termina la sua lettura,
+                    # anche nei cicli successivi. Mantiene visibili i dati
+                    # precedenti degli altri gironi finché non vengono aggiornati.
                     gironi_completati += 1
-                    if not cache_dati.get("ultimo_aggiornamento"):
-                        cache_dati = {
-                            **cache_dati,
-                            "gare": sorted(nuove_gare, key=lambda g: g["timestamp"]),
-                            "classifiche": dict(nuove_classifiche),
-                            "stato": "Sincronizzazione in corso...",
-                            "sincronizzazione_in_corso": True,
-                            "gironi_caricati": gironi_completati,
-                            "gironi_totali": len(GIRONI),
-                        }
+                    girone_id_completato = girone["id"]
+                    gare_altri_gironi = [
+                        gara for gara in (cache_dati.get("gare") or [])
+                        if str(gara.get("girone_id") or "") != girone_id_completato
+                    ]
+                    gare_girone_aggiornate = [
+                        gara for gara in nuove_gare
+                        if str(gara.get("girone_id") or "") == girone_id_completato
+                    ]
+                    classifiche_pubblicate = dict(cache_dati.get("classifiche") or {})
+                    classifiche_pubblicate[girone_id_completato] = nuove_classifiche.get(
+                        girone_id_completato, []
+                    )
+                    cache_dati = {
+                        **cache_dati,
+                        "gare": sorted(
+                            gare_altri_gironi + gare_girone_aggiornate,
+                            key=lambda gara: gara["timestamp"]
+                        ),
+                        "classifiche": classifiche_pubblicate,
+                        "stato": "Sincronizzazione in corso...",
+                        "sincronizzazione_in_corso": True,
+                        "gironi_caricati": gironi_completati,
+                        "gironi_totali": len(GIRONI),
+                    }
 
                 # Fonte dedicata alle partite del giorno e ai punteggi Live del C.T. Sassari.
                 inizio_live_sassari = time.perf_counter()
