@@ -213,7 +213,7 @@ ICONA_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
   <text x="128" y="213" text-anchor="middle" font-family="Arial,sans-serif" font-size="22" font-weight="900" letter-spacing="2" fill="#fef3c7">JUNIOR SASSARI</text>
 </svg>"""
 
-SW_JS = """const CACHE_NAME = 'junior-risultati-home-v5';
+SW_JS = """const CACHE_NAME = 'junior-risultati-home-v6';
 
 self.addEventListener('install', event => {
   self.skipWaiting();
@@ -222,94 +222,19 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     const nomi = await caches.keys();
-    await Promise.all(nomi.filter(nome => nome.startsWith('junior-risultati-home-') && nome !== CACHE_NAME).map(nome => caches.delete(nome)));
+    await Promise.all(
+      nomi
+        .filter(nome => nome.startsWith('junior-risultati-home-'))
+        .map(nome => caches.delete(nome))
+    );
     await self.clients.claim();
   })());
 });
 
+// Le navigazioni HTML non vengono mai intercettate: tutti i link e i
+// pulsanti devono raggiungere direttamente Flask, senza copie in cache.
 self.addEventListener('fetch', event => {
-  if (event.request.method !== 'GET') return;
-
-  const url = new URL(event.request.url);
-  const isHomeNavigation =
-    event.request.mode === 'navigate' &&
-    url.origin === self.location.origin &&
-    url.pathname === '/';
-
-  if (isHomeNavigation) {
-    // Le pagine filtrate (in particolare Classifiche) devono essere
-    // sempre richieste al server: non sono la home da mostrare dalla cache.
-    const hasViewParams = ['filtro', 'junior', 'sezione', 'live', 'squadra']
-      .some(nome => url.searchParams.has(nome));
-    if (hasViewParams) {
-      event.respondWith(
-        fetch(event.request).catch(() => caches.match(event.request))
-      );
-      return;
-    }
-
-    const networkPromise = fetch(event.request).then(async risposta => {
-      if (risposta.ok) {
-        const html = await risposta.clone().text();
-        const paginaCompleta =
-          !html.includes("data-sync-in-corso='1'") &&
-          !html.includes('Stato: Errore:');
-        if (paginaCompleta) {
-          const cache = await caches.open(CACHE_NAME);
-          // Conserva sempre l'ultima home completa sotto un URL stabile,
-          // anche quando il browser aggiunge parametri anti-cache.
-          const htmlRapida = html
-            .replace(/data-gironi-caricati='\d+'/,
-                     "data-gironi-caricati='0'")
-            .replace("data-sync-in-corso='0'", "data-sync-in-corso='1'");
-          const intestazioni = new Headers(risposta.headers);
-          await cache.put(
-            new Request(url.origin + '/'),
-            new Response(htmlRapida, {
-              status: risposta.status,
-              statusText: risposta.statusText,
-              headers: intestazioni
-            })
-          );
-        }
-      }
-      return risposta;
-    }).catch(() => null);
-
-    // La richiesta di rete aggiorna la cache anche mentre viene mostrata
-    // subito la pagina completa dell'ultimo accesso.
-    event.waitUntil(networkPromise.then(() => undefined));
-
-    event.respondWith((async () => {
-      const cache = await caches.open(CACHE_NAME);
-      const chiave = new Request(url.origin + '/');
-      let salvata = await cache.match(chiave);
-
-      // Recupera anche le vecchie copie salvate con parametri _auto/_progress.
-      if (!salvata) {
-        const chiavi = (await cache.keys()).reverse();
-        for (const richiesta of chiavi) {
-          const salvataPrecedente = await cache.match(richiesta);
-          const urlPrecedente = new URL(richiesta.url);
-          if (salvataPrecedente && urlPrecedente.origin === url.origin && urlPrecedente.pathname === '/') {
-            salvata = salvataPrecedente;
-            await cache.put(chiave, salvata.clone());
-            break;
-          }
-        }
-      }
-
-      if (salvata) return salvata;
-      const risposta = await networkPromise;
-      if (risposta) return risposta;
-      throw new Error('Home non disponibile');
-    })());
-    return;
-  }
-
-  event.respondWith(
-    fetch(event.request).catch(() => caches.match(event.request))
-  );
+  if (event.request.mode === 'navigate') return;
 });
 """
 
@@ -1072,7 +997,7 @@ def costruisci_html(
         "    <script>",
         "      if ('serviceWorker' in navigator) {",
         "        window.addEventListener('load', () => {",
-        "          navigator.serviceWorker.register('/sw.js?v=5', { updateViaCache: 'none' }).catch(() => {});",
+        "          navigator.serviceWorker.register('/sw.js?v=6', { updateViaCache: 'none' }).catch(() => {});",
         "        });",
         "      }",
         "      if (document.querySelector('.box')?.dataset.syncInCorso === '1') {",
