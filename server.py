@@ -213,7 +213,7 @@ ICONA_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
   <text x="128" y="213" text-anchor="middle" font-family="Arial,sans-serif" font-size="22" font-weight="900" letter-spacing="2" fill="#fef3c7">JUNIOR SASSARI</text>
 </svg>"""
 
-SW_JS = """const CACHE_NAME = 'junior-risultati-home-v4';
+SW_JS = """const CACHE_NAME = 'junior-risultati-home-v5';
 
 self.addEventListener('install', event => {
   self.skipWaiting();
@@ -237,6 +237,17 @@ self.addEventListener('fetch', event => {
     url.pathname === '/';
 
   if (isHomeNavigation) {
+    // Le pagine filtrate (in particolare Classifiche) devono essere
+    // sempre richieste al server: non sono la home da mostrare dalla cache.
+    const hasViewParams = ['filtro', 'junior', 'sezione', 'live', 'squadra']
+      .some(nome => url.searchParams.has(nome));
+    if (hasViewParams) {
+      event.respondWith(
+        fetch(event.request).catch(() => caches.match(event.request))
+      );
+      return;
+    }
+
     const networkPromise = fetch(event.request).then(async risposta => {
       if (risposta.ok) {
         const html = await risposta.clone().text();
@@ -1061,7 +1072,7 @@ def costruisci_html(
         "    <script>",
         "      if ('serviceWorker' in navigator) {",
         "        window.addEventListener('load', () => {",
-        "          navigator.serviceWorker.register('/sw.js?v=4', { updateViaCache: 'none' }).catch(() => {});",
+        "          navigator.serviceWorker.register('/sw.js?v=5', { updateViaCache: 'none' }).catch(() => {});",
         "        });",
         "      }",
         "      if (document.querySelector('.box')?.dataset.syncInCorso === '1') {",
