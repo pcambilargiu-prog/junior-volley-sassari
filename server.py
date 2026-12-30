@@ -114,6 +114,9 @@ cache_dati = {
     "gare": [],
     "classifiche": {g["id"]: [] for g in GIRONI},
     "stato": "In attesa di avvio...",
+    "sincronizzazione_in_corso": True,
+    "gironi_caricati": 0,
+    "gironi_totali": len(GIRONI),
 }
 
 # Ultima lettura diagnostica delle due pagine Live FIPAV.
@@ -932,7 +935,7 @@ def costruisci_html(
     righe.extend([
         "</head>",
         "<body>",
-        "  <div class='box'>",
+        f"  <div class='box' data-gironi-caricati='{int(cache_dati.get('gironi_caricati') or 0)}' data-sync-in-corso='{'1' if cache_dati.get('sincronizzazione_in_corso') else '0'}'>",
         "    <section class='hero'>",
         "      <div class='top'>",
         "        <div class='brand-row'>",
@@ -996,35 +999,8 @@ def costruisci_html(
                     live_flag=live_flag,
                 )
             )
-    elif not gare_all:
-        righe.append("    <div class='empty-box'>Sincronizzazione in corso dai 7 gironi FIPAV, attendi qualche secondo...</div>")
-        righe.append("""    <script>
-      // Controlla la stessa pagina servita dal server, senza affidarsi
-      // alla cache JSON: quando scompare l'avviso iniziale, ricarica i dati.
-      (function attesaDati() {
-        let tentativi = 0;
-        async function controlla() {
-          tentativi += 1;
-          try {
-            const url = new URL(window.location.href);
-            url.searchParams.set('_controllo_sync', Date.now().toString());
-            const risposta = await fetch(url.toString(), {
-              cache: 'no-store',
-              headers: { 'Cache-Control': 'no-cache' }
-            });
-            if (risposta.ok) {
-              const html = await risposta.text();
-              if (!html.includes('Sincronizzazione in corso dai 7 gironi FIPAV')) {
-                window.location.replace(window.location.pathname + window.location.search + window.location.hash);
-                return;
-              }
-            }
-          } catch (e) {}
-          if (tentativi < 90) setTimeout(controlla, 2000);
-        }
-        setTimeout(controlla, 2000);
-      })();
-    </script>""")
+    elif not gare_all and not cache_dati.get("sincronizzazione_in_corso"):
+        righe.append("    <div class='empty-box'>Nessuna partita disponibile al momento.</div>")
     elif not filtrate:
         if squadra_val:
             msg_vuoto = f"Nessuna partita già effettuata trovata per {esc_html(squadra_val)} in questa categoria."
@@ -1045,12 +1021,38 @@ def costruisci_html(
             if not squadra_val:
                 righe.extend(render_sezione_html("Partite da giocare (ordine crescente di data)", prossime_gare))
 
+    if cache_dati.get("sincronizzazione_in_corso"):
+        righe.append(
+            "    <div class='muted' style='text-align:center;margin:14px 0 4px;'>"
+            f"Caricamento progressivo dai gironi FIPAV: {int(cache_dati.get('gironi_caricati') or 0)}/"
+            f"{int(cache_dati.get('gironi_totali') or len(GIRONI))} gironi acquisiti. "
+            "Le partite compaiono man mano che vengono caricate.</div>"
+        )
+
     righe.extend([
         "    <script>",
         "      if ('serviceWorker' in navigator) {",
         "        window.addEventListener('load', () => {",
         "          navigator.serviceWorker.register('/sw.js?v=3', { updateViaCache: 'none' }).catch(() => {});",
         "        });",
+        "      }",
+        "      if (document.querySelector('.box')?.dataset.syncInCorso === '1') {",
+        "        let ultimoGironeMostrato = Number(document.querySelector('.box')?.dataset.gironiCaricati || 0);",
+        "        async function controllaCaricamentoProgressivo() {",
+        "          try {",
+        "            const risposta = await fetch('/api/risultati?_progress=' + Date.now(), { cache: 'no-store' });",
+        "            if (risposta.ok) {",
+        "              const dati = await risposta.json();",
+        "              const caricati = Number(dati.gironi_caricati || 0);",
+        "              if (caricati > ultimoGironeMostrato || !dati.sincronizzazione_in_corso) {",
+        "                window.location.replace(window.location.pathname + window.location.search + window.location.hash);",
+        "                return;",
+        "              }",
+        "            }",
+        "          } catch (e) {}",
+        "          setTimeout(controllaCaricamentoProgressivo, 2000);",
+        "        }",
+        "        setTimeout(controllaCaricamentoProgressivo, 2000);",
         "      }",
         "      setTimeout(function refreshAutomatico() {",
         "        const url = new URL(window.location.href);",
@@ -1461,6 +1463,7 @@ def analizza_pagina_live_sassari(testo: str, solo_serie_d: bool = False) -> list
 def estrai_dati_fipav():
     global cache_dati, _ciclo_in_corso, _cicli_completati
     cache_dati["stato"] = "Sincronizzazione in corso..."
+    cache_dati["sincronizzazione_in_corso"] = True
     while True:
         with _lock:
             _ciclo_in_corso = True
@@ -1483,6 +1486,7 @@ def estrai_dati_fipav():
 
                 tempi_acquisizione = {"gironi": {}, "live_sassari": None, "live_regionale": None}
                 inizio_ciclo = time.perf_counter()
+                gironi_completati = 0
                 for girone in GIRONI:
                     inizio_girone = time.perf_counter()
                     try:
@@ -1726,6 +1730,19 @@ def estrai_dati_fipav():
                             }
                         print(f"[ERRORE GIRONE {girone['id']}] {e_girone}", flush=True)
 
+                    # Pubblica subito i dati del girone appena elaborato.
+                    # La pagina mostra le partite già disponibili mentre
+                    # lo scraper prosegue con i gironi successivi.
+                    gironi_completati += 1
+                    cache_dati = {
+                        **cache_dati,
+                        "gare": sorted(nuove_gare, key=lambda g: g["timestamp"]),
+                        "classifiche": dict(nuove_classifiche),
+                        "stato": "Sincronizzazione in corso...",
+                        "sincronizzazione_in_corso": True,
+                        "gironi_caricati": gironi_completati,
+                        "gironi_totali": len(GIRONI),
+                    }
 
                 # Fonte dedicata alle partite del giorno e ai punteggi Live del C.T. Sassari.
                 inizio_live_sassari = time.perf_counter()
@@ -1844,10 +1861,14 @@ def estrai_dati_fipav():
                 "gare": nuove_gare,
                 "classifiche": nuove_classifiche,
                 "stato": "OK",
+                "sincronizzazione_in_corso": False,
+                "gironi_caricati": len(GIRONI),
+                "gironi_totali": len(GIRONI),
             }
         except Exception as e:
             print(f"[ERRORE] {e}", flush=True)
             cache_dati["stato"] = f"Errore: {str(e)}"
+            cache_dati["sincronizzazione_in_corso"] = False
         finally:
             if browser is not None:
                 try:
